@@ -23,6 +23,15 @@ class Project extends Model
         return ['status' => ProjectStatus::class];
     }
 
+    public function resolveRouteBinding(mixed $value, mixed $field = null): ?self
+    {
+        if (($field ?? $this->getRouteKeyName()) === $this->getKeyName() && filter_var($value, FILTER_VALIDATE_INT) === false) {
+            return null;
+        }
+
+        return parent::resolveRouteBinding($value, $field);
+    }
+
     /** @return BelongsTo<User, $this> */
     public function owner(): BelongsTo
     {

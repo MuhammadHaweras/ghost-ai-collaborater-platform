@@ -1,69 +1,96 @@
-import { useRef, useState, useTransition } from 'react';
+import { router, useForm } from '@inertiajs/react';
+import { useRef, useState } from 'react';
 
 export interface EditorProject {
-    id: string;
+    id: number;
     name: string;
-    role: 'owner' | 'collaborator';
 }
 
 export type ProjectDialogAction =
     | { type: 'create' }
     | { type: 'rename' | 'delete'; project: EditorProject };
 
-const mockProjects: EditorProject[] = [
-    { id: 'checkout', name: 'Checkout service', role: 'owner' },
-    { id: 'events', name: 'Event pipeline', role: 'collaborator' },
-];
-
-export function useProjectDialogs() {
-    const [projects, setProjects] = useState(mockProjects);
-    const [dialog, setDialog] = useState<ProjectDialogAction | null>(null);
-    const [name, setName] = useState('');
-    const [isSubmitting, startTransition] = useTransition();
-    const nextId = useRef(1);
+export function useProjectDialogs(currentProjectId: number | null) {
+    const [openedDialog, setOpenedDialog] = useState<{
+        action: ProjectDialogAction;
+        activeProjectId: number | null;
+    } | null>(null);
+    const [isOpeningWorkspace, setIsOpeningWorkspace] = useState(false);
+    const nameForm = useForm({ name: '' });
+    const deleteForm = useForm({});
     const trigger = useRef<HTMLButtonElement | null>(null);
-    const slug = name.trim().normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-        .replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+    const isSubmitting = nameForm.processing || deleteForm.processing || isOpeningWorkspace;
 
     function open(action: ProjectDialogAction, button: HTMLButtonElement) {
-        if (action.type !== 'create' && action.project.role !== 'owner') {
+        if (isSubmitting) {
             return;
         }
 
         trigger.current = button;
-        setName(action.type === 'rename' ? action.project.name : '');
-        setDialog(action);
+        nameForm.setData('name', action.type === 'rename' ? action.project.name : '');
+        nameForm.clearErrors();
+        setOpenedDialog({ action, activeProjectId: currentProjectId });
     }
 
     function close() {
-        setDialog(null);
+        if (!isSubmitting) {
+            setOpenedDialog(null);
+        }
     }
 
     function submit() {
-        const trimmedName = name.trim();
-        if (!dialog || isSubmitting || (dialog.type !== 'delete' && !trimmedName)) {
+        if (!openedDialog || isSubmitting) {
             return;
         }
 
-        startTransition(() => {
-            switch (dialog.type) {
-                case 'create': {
-                    const project: EditorProject = { id: String(nextId.current++), name: trimmedName, role: 'owner' };
-                    setProjects((current) => [...current, project]);
-                    break;
-                }
-                case 'rename':
-                    setProjects((current) => current.map((project) =>
-                        project.id === dialog.project.id ? { ...project, name: trimmedName } : project,
-                    ));
-                    break;
-                case 'delete':
-                    setProjects((current) => current.filter((project) => project.id !== dialog.project.id));
-                    break;
+        const { action, activeProjectId } = openedDialog;
+
+        function finish(projectId: number | null) {
+            if (projectId === null) {
+                setOpenedDialog(null);
+                return;
             }
-            close();
-        });
+
+            setIsOpeningWorkspace(true);
+            router.get(`/projects/${projectId}`, {}, {
+                replace: true,
+                preserveState: true,
+                preserveScroll: true,
+                onFinish: () => {
+                    setOpenedDialog(null);
+                    setIsOpeningWorkspace(false);
+                },
+            });
+        }
+
+        if (action.type === 'create') {
+            nameForm.post('/projects', {
+                onSuccess: ({ flash }) => {
+                    const id = flash.createdProjectId;
+                    finish(typeof id === 'number' ? id : null);
+                },
+            });
+            return;
+        }
+
+        const url = `/projects/${action.project.id}`;
+        if (action.type === 'rename') {
+            nameForm.patch(url, { replace: true, onSuccess: () => finish(activeProjectId) });
+        } else {
+            const nextProjectId = action.project.id === activeProjectId ? null : activeProjectId;
+            deleteForm.delete(url, { replace: true, onSuccess: () => finish(nextProjectId) });
+        }
     }
 
-    return { projects, dialog, name, setName, slug, isSubmitting, trigger, open, close, submit };
+    return {
+        dialog: openedDialog?.action ?? null,
+        name: nameForm.data.name,
+        nameError: nameForm.errors.name,
+        setName: (name: string) => nameForm.setData('name', name),
+        isSubmitting,
+        trigger,
+        open,
+        close,
+        submit,
+    };
 }
