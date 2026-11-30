@@ -8,7 +8,7 @@ Update this file whenever the current phase, active feature, or implementation s
 
 ## Current Goal
 
-- Build the workspace shell for an open project.
+- Integrate React Flow into the project workspace.
 
 ## Completed
 
@@ -29,6 +29,8 @@ Update this file whenever the current phase, active feature, or implementation s
 - Added Feature 06's authenticated routes for listing, creating, renaming, and deleting projects. The project index sends the signed-in owner's project IDs and names to the Editor page. The project policy restricts renaming and deletion to the owner.
 - Completed [Feature 07](feature-specs/07-wire-editor-home.md). Both editor home routes and project workspaces load persisted My Projects and Shared lists. Owners and collaborators whose email matches a membership can open a workspace by database ID. Rename and delete are owner-only.
 - Both New Project buttons open the same Inertia dialog and take users to the saved workspace. The create dialog uses a name field, and the workspace URL uses the assigned ID. Rename and delete refresh the sidebar and return to the appropriate workspace or editor home. Invalid names keep the dialog open with server feedback beside the field.
+- Completed [Feature 08](feature-specs/08-editor-workspace-shell.md). The project workspace shows the active project name, a full-viewport canvas placeholder, a disabled Share button, and a right-hand AI placeholder that opens over the canvas. Escape dismisses the AI panel and returns focus to its toggle.
+- The Projects sidebar opens on the active project's My Projects or Shared tab and highlights its row. Forbidden and missing workspace requests show a shared recovery page with a Back to editor link, preserving HTTP 403 and 404 on direct loads and Inertia visits.
 
 ## In Progress
 
@@ -36,12 +38,11 @@ Update this file whenever the current phase, active feature, or implementation s
 
 ## Next Up
 
-- Build the Feature 08 editor workspace shell.
-- Integrate React Flow, Yjs, and Hocuspocus into the project workspace in later features.
+- Integrate React Flow editing into the canvas, then add Yjs and Hocuspocus collaboration and presence.
 
 ## Open Questions
 
-- None for Feature 07.
+- None for Feature 08.
 
 ## Architecture Decisions
 
@@ -62,3 +63,5 @@ Update this file whenever the current phase, active feature, or implementation s
 - Feature 06 passed the full PHPUnit suite on SQLite (58 tests, 394 assertions) and the projects module suite on isolated PostgreSQL (34 tests, 137 assertions). Pint passed.
 - Feature 07 passed the full PHPUnit suite on SQLite (64 tests, 447 assertions), Pint, TypeScript checking, and the production build.
 - Chrome verified both create entry points, protection against duplicate submission, validation feedback, keyboard rename, all delete destinations, and shared workspace navigation and reload.
+- Feature 08 passed the full PHPUnit suite on SQLite (66 tests, 507 assertions), Pint, TypeScript checking, and the production build. The projects module tests confirm that direct and Inertia recovery responses omit project props and pending project-creation flash data.
+- Chrome checks against the production bundle with fixture data verified the canvas bounds, AI keyboard controls and focus return, disabled Share button, owner and collaborator highlights, project dialogs, and recovery links at desktop and narrow widths.

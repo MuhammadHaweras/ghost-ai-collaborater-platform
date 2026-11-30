@@ -1,8 +1,17 @@
 import { Link, router } from '@inertiajs/react';
-import { ChevronDown, PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react';
+import { ChevronDown, PanelLeftClose, PanelLeftOpen, Sparkles, UserRound } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
-import type { ReactNode, Ref } from 'react';
+import type { Ref } from 'react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
+interface WorkspaceControls {
+    name: string;
+    aiPanelId: string;
+    isAiPanelOpen: boolean;
+    onToggleAiPanel: () => void;
+    aiToggleRef: Ref<HTMLButtonElement>;
+}
 
 interface EditorNavbarProps {
     accountName: string;
@@ -10,7 +19,7 @@ interface EditorNavbarProps {
     sidebarId: string;
     onToggleSidebar: () => void;
     toggleButtonRef?: Ref<HTMLButtonElement>;
-    center?: ReactNode;
+    workspace?: WorkspaceControls;
 }
 
 export function EditorNavbar({
@@ -19,12 +28,12 @@ export function EditorNavbar({
     sidebarId,
     onToggleSidebar,
     toggleButtonRef,
-    center,
+    workspace,
 }: EditorNavbarProps) {
     const ToggleIcon = isSidebarOpen ? PanelLeftClose : PanelLeftOpen;
 
     return (
-        <header className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-surface-border bg-surface px-3">
+        <header className="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-surface-border bg-surface px-3">
             <div>
                 <Button
                     ref={toggleButtonRef}
@@ -39,14 +48,42 @@ export function EditorNavbar({
                     <ToggleIcon className="size-5" aria-hidden="true" />
                 </Button>
             </div>
-            <div className="min-w-0">{center}</div>
-            <div className="min-w-0 justify-self-end">
+            <div className="min-w-0">
+                {workspace && (
+                    <h1 className="truncate text-center text-sm font-medium" title={workspace.name}>{workspace.name}</h1>
+                )}
+            </div>
+            <div className="flex min-w-0 items-center gap-1">
+                {workspace && (
+                    <>
+                        <Button
+                            ref={workspace.aiToggleRef}
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={workspace.isAiPanelOpen ? 'Close AI panel' : 'Open AI panel'}
+                            aria-controls={workspace.aiPanelId}
+                            aria-expanded={workspace.isAiPanelOpen}
+                            className="rounded-xl text-ai-text aria-expanded:bg-subtle"
+                            onClick={workspace.onToggleAiPanel}
+                        >
+                            <Sparkles className="size-5" aria-hidden="true" />
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" className="rounded-xl" disabled>
+                            Share
+                        </Button>
+                    </>
+                )}
                 <DropdownMenu.Root>
                     <DropdownMenu.Trigger asChild>
-                        <Button variant="ghost" className="max-w-full" aria-label={`Account menu for ${accountName}`}>
+                        <Button
+                            variant="ghost"
+                            className={cn('max-w-[45vw] gap-1.5', workspace && 'max-sm:size-9 max-sm:px-0')}
+                            aria-label={`Account menu for ${accountName}`}
+                        >
                             <UserRound aria-hidden="true" />
-                            <span className="truncate">{accountName}</span>
-                            <ChevronDown aria-hidden="true" />
+                            <span className={cn('truncate', workspace && 'max-sm:hidden')}>{accountName}</span>
+                            <ChevronDown className={workspace ? 'max-sm:hidden' : undefined} aria-hidden="true" />
                         </Button>
                     </DropdownMenu.Trigger>
                     <DropdownMenu.Portal>
