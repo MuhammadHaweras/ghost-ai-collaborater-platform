@@ -18,6 +18,7 @@ interface ProjectSidebarProps {
 
 export function ProjectSidebar({ id, isOpen, onClose, projects, sharedProjects, activeProjectId, onOpenDialog }: ProjectSidebarProps) {
     const titleId = useId();
+    const activeTab = sharedProjects.some((project) => project.id === activeProjectId) ? 'shared' : 'mine';
 
     return (
         <aside
@@ -42,7 +43,7 @@ export function ProjectSidebar({ id, isOpen, onClose, projects, sharedProjects, 
                 </Button>
             </div>
 
-            <Tabs defaultValue="mine" className="flex-1 gap-4">
+            <Tabs key={activeProjectId ?? 'home'} defaultValue={activeTab} className="flex-1 gap-4">
                 <TabsList className="w-full" aria-label="Project lists">
                     <TabsTrigger value="mine">My Projects</TabsTrigger>
                     <TabsTrigger value="shared">Shared</TabsTrigger>
@@ -56,7 +57,10 @@ export function ProjectSidebar({ id, isOpen, onClose, projects, sharedProjects, 
                             {items.length ? (
                                 <ul className="grid gap-1">
                                     {items.map((project) => (
-                                        <li key={project.id} className="flex min-h-10 items-center gap-1 rounded-xl bg-elevated px-2">
+                                        <li key={project.id} className={cn(
+                                            'flex min-h-10 items-center gap-1 rounded-xl px-2',
+                                            project.id === activeProjectId ? 'bg-accent-dim' : 'bg-elevated',
+                                        )}>
                                             <Link
                                                 href={`/projects/${project.id}`}
                                                 aria-current={project.id === activeProjectId ? 'page' : undefined}

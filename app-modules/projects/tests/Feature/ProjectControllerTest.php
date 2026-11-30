@@ -96,6 +96,44 @@ class ProjectControllerTest extends TestCase
         $this->actingAs($member)->get(route('projects.show', $project))->assertForbidden();
     }
 
+    #[TestWith([403])]
+    #[TestWith([404])]
+    public function test_workspace_errors_offer_recovery_without_exposing_project_data(int $status): void
+    {
+        $member = User::factory()->create();
+        $restrictedProject = Project::factory()->create();
+        $url = route('projects.show', ['project' => $status === 403 ? $restrictedProject->id : $restrictedProject->id + 1000]);
+
+        $this->actingAs($member)->post(route('projects.store'), ['name' => 'New workspace'])
+            ->assertRedirectToRoute('projects.index');
+
+        $this->get($url)
+            ->assertStatus($status)
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('ProjectWorkspaceError')
+                ->where('status', $status)
+                ->where('editorUrl', '/editor')
+                ->missing('activeProject')
+                ->missing('projects')
+                ->missing('sharedProjects')
+                ->missingFlash('createdProjectId')
+                ->etc());
+
+        $this->post(route('projects.store'), ['name' => 'Another workspace'])
+            ->assertRedirectToRoute('projects.index');
+
+        $this->get($url, ['X-Inertia' => 'true', 'X-Inertia-Version' => Inertia::getVersion()])
+            ->assertStatus($status)
+            ->assertHeader('X-Inertia', 'true')
+            ->assertJsonPath('component', 'ProjectWorkspaceError')
+            ->assertJsonPath('props.status', $status)
+            ->assertJsonPath('props.editorUrl', '/editor')
+            ->assertJsonMissingPath('flash.createdProjectId')
+            ->assertJsonMissingPath('props.activeProject')
+            ->assertJsonMissingPath('props.projects')
+            ->assertJsonMissingPath('props.sharedProjects');
+    }
+
     public function test_creation_trims_the_name_and_uses_server_owned_defaults(): void
     {
         $owner = User::factory()->create();
