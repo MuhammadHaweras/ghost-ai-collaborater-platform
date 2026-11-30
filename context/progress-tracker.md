@@ -4,11 +4,11 @@ Update this file whenever the current phase, active feature, or implementation s
 
 ## Current Phase
 
-- Project persistence
+- Editor workspace
 
 ## Current Goal
 
-- Establish project ownership, collaborator memberships, and canvas snapshot references in PostgreSQL. The editor currently uses mock projects that reset on reload.
+- Build the workspace shell for an open project.
 
 ## Completed
 
@@ -26,6 +26,9 @@ Update this file whenever the current phase, active feature, or implementation s
 - Added owner-only rename and delete actions to the Projects sidebar. Rename starts with the current name and supports Enter. Delete requires confirmation. On mobile, tapping the backdrop dismisses the sidebar.
 - The Create Project and Rename Project name fields use the theme's light primary text for entered and autofilled values.
 - Added the Feature 05 projects module with Eloquent models for project metadata and collaborator emails. The schema enforces project status and per-project email uniqueness, removes memberships on project deletion, and indexes owner and membership lookups.
+- Added Feature 06's authenticated routes for listing, creating, renaming, and deleting projects. The project index sends the signed-in owner's project IDs and names to the Editor page. The project policy restricts renaming and deletion to the owner.
+- Completed [Feature 07](feature-specs/07-wire-editor-home.md). Both editor home routes and project workspaces load persisted My Projects and Shared lists. Owners and collaborators whose email matches a membership can open a workspace by database ID. Rename and delete are owner-only.
+- Both New Project buttons open the same Inertia dialog and take users to the saved workspace. The create dialog uses a name field, and the workspace URL uses the assigned ID. Rename and delete refresh the sidebar and return to the appropriate workspace or editor home. Invalid names keep the dialog open with server feedback beside the field.
 
 ## In Progress
 
@@ -33,11 +36,12 @@ Update this file whenever the current phase, active feature, or implementation s
 
 ## Next Up
 
-- Connect the project UI to persisted project data and Laravel ownership policies when the backend feature is specified.
+- Build the Feature 08 editor workspace shell.
+- Integrate React Flow, Yjs, and Hocuspocus into the project workspace in later features.
 
 ## Open Questions
 
-- None for Feature 05.
+- None for Feature 07.
 
 ## Architecture Decisions
 
@@ -55,3 +59,6 @@ Update this file whenever the current phase, active feature, or implementation s
 - Removed the email-change dialog, verification endpoints, and notification. The previously applied database migration remains in the migration history.
 - Feature 04 passed strict TypeScript checking, the production build, standalone Oxlint on the changed frontend files, and the authenticated editor route test (17 assertions). Chrome verified both create entry points, live slug updates, keyboard rename, delete confirmation and cancellation, shared rows without actions, mobile backdrop dismissal, and mock data reset on reload.
 - Feature 05 passed all five schema tests on PostgreSQL and SQLite. An isolated PostgreSQL database verified the indexes and constraints, rollback of both tables, and reapplication of the migration. The full PHPUnit suite passed (29 tests, 269 assertions), and Pint passed.
+- Feature 06 passed the full PHPUnit suite on SQLite (58 tests, 394 assertions) and the projects module suite on isolated PostgreSQL (34 tests, 137 assertions). Pint passed.
+- Feature 07 passed the full PHPUnit suite on SQLite (64 tests, 447 assertions), Pint, TypeScript checking, and the production build.
+- Chrome verified both create entry points, protection against duplicate submission, validation feedback, keyboard rename, all delete destinations, and shared workspace navigation and reload.

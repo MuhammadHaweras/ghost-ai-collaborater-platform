@@ -12,7 +12,7 @@ interface ProjectDialogProps {
 
 export function ProjectDialog({ state, onTriggerRemoved }: ProjectDialogProps) {
     const inputId = useId();
-    const { dialog, name, isSubmitting, close, submit } = state;
+    const { dialog, name, nameError, isSubmitting, close, submit } = state;
     if (!dialog) {
         return null;
     }
@@ -23,7 +23,7 @@ export function ProjectDialog({ state, onTriggerRemoved }: ProjectDialogProps) {
         ? 'Give your new architecture workspace a name.'
         : dialog.type === 'rename'
             ? `Choose a new name for “${dialog.project.name}”.`
-            : `Delete “${dialog.project.name}”? This removes it from My Projects.`;
+            : `Delete “${dialog.project.name}”? This permanently deletes the project.`;
 
     return (
         <Dialog open onOpenChange={close}>
@@ -31,6 +31,7 @@ export function ProjectDialog({ state, onTriggerRemoved }: ProjectDialogProps) {
                 title={title}
                 description={description}
                 className="break-words"
+                showCloseButton={!isSubmitting}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
                     if (state.trigger.current?.isConnected) {
@@ -42,6 +43,7 @@ export function ProjectDialog({ state, onTriggerRemoved }: ProjectDialogProps) {
             >
                 <form
                     className="grid min-w-0 gap-4"
+                    noValidate
                     onSubmit={(event) => {
                         event.preventDefault();
                         submit();
@@ -53,25 +55,27 @@ export function ProjectDialog({ state, onTriggerRemoved }: ProjectDialogProps) {
                             <label htmlFor={inputId} className="text-sm font-medium">Project name</label>
                             <Input
                                 id={inputId}
+                                name="name"
                                 type="text"
                                 value={name}
                                 required
+                                readOnly={isSubmitting}
+                                aria-invalid={Boolean(nameError)}
+                                aria-describedby={nameError ? `${inputId}-error` : undefined}
                                 onChange={(event) => state.setName(event.target.value)}
                                 className="text-copy-primary caret-brand autofill:[-webkit-text-fill-color:var(--text-primary)] autofill:inset-shadow-[0_0_0_1000px_var(--bg-elevated)]"
                             />
-                            {dialog.type === 'create' && (
-                                <p className="text-sm text-copy-muted">
-                                    Slug preview <output htmlFor={inputId} className="font-mono text-copy-secondary">{state.slug || '—'}</output>
-                                </p>
+                            {nameError && (
+                                <p id={`${inputId}-error`} role="alert" className="text-sm text-error">{nameError}</p>
                             )}
                         </div>
                     )}
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+                        <Button type="button" variant="outline" disabled={isSubmitting} onClick={close}>Cancel</Button>
                         <Button
                             type="submit"
                             variant={isDelete ? 'destructive' : 'default'}
-                            disabled={isSubmitting || (!isDelete && !name.trim())}
+                            disabled={isSubmitting}
                         >
                             {title}
                         </Button>

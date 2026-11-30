@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useId } from 'react';
 import type { EditorProject, ProjectDialogAction } from '@/components/editor/use-project-dialogs';
@@ -10,10 +11,12 @@ interface ProjectSidebarProps {
     isOpen: boolean;
     onClose: () => void;
     projects: EditorProject[];
+    sharedProjects: EditorProject[];
+    activeProjectId: number | null;
     onOpenDialog: (action: ProjectDialogAction, button: HTMLButtonElement) => void;
 }
 
-export function ProjectSidebar({ id, isOpen, onClose, projects, onOpenDialog }: ProjectSidebarProps) {
+export function ProjectSidebar({ id, isOpen, onClose, projects, sharedProjects, activeProjectId, onOpenDialog }: ProjectSidebarProps) {
     const titleId = useId();
 
     return (
@@ -44,17 +47,25 @@ export function ProjectSidebar({ id, isOpen, onClose, projects, onOpenDialog }: 
                     <TabsTrigger value="mine">My Projects</TabsTrigger>
                     <TabsTrigger value="shared">Shared</TabsTrigger>
                 </TabsList>
-                {(['mine', 'shared'] as const).map((tab) => {
-                    const role = tab === 'mine' ? 'owner' : 'collaborator';
-                    const items = projects.filter((project) => project.role === role);
+                {([
+                    { tab: 'mine', items: projects, emptyMessage: 'No projects yet.' },
+                    { tab: 'shared', items: sharedProjects, emptyMessage: 'No projects have been shared with you.' },
+                ]).map(({ tab, items, emptyMessage }) => {
                     return (
                         <TabsContent key={tab} value={tab}>
                             {items.length ? (
                                 <ul className="grid gap-1">
                                     {items.map((project) => (
                                         <li key={project.id} className="flex min-h-10 items-center gap-1 rounded-xl bg-elevated px-2">
-                                            <span className="min-w-0 flex-1 truncate px-1 text-sm" title={project.name}>{project.name}</span>
-                                            {project.role === 'owner' && <>
+                                            <Link
+                                                href={`/projects/${project.id}`}
+                                                aria-current={project.id === activeProjectId ? 'page' : undefined}
+                                                className="min-w-0 flex-1 truncate rounded-lg px-1 py-2 text-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:text-brand"
+                                                title={project.name}
+                                            >
+                                                {project.name}
+                                            </Link>
+                                            {tab === 'mine' && <>
                                                 <Button type="button" size="icon-sm" variant="ghost" aria-label={`Rename ${project.name}`}
                                                     onClick={(event) => onOpenDialog({ type: 'rename', project }, event.currentTarget)}>
                                                     <Pencil aria-hidden="true" />
@@ -69,7 +80,7 @@ export function ProjectSidebar({ id, isOpen, onClose, projects, onOpenDialog }: 
                                 </ul>
                             ) : (
                                 <p className="rounded-xl border border-dashed border-surface-border px-3 py-6 text-center text-sm text-copy-muted">
-                                    {tab === 'mine' ? 'No projects yet.' : 'No projects have been shared with you.'}
+                                    {emptyMessage}
                                 </p>
                             )}
                         </TabsContent>
