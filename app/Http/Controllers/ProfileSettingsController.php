@@ -14,6 +14,7 @@ class ProfileSettingsController extends Controller
         return Inertia::render('Profile', [
             'connectedProviders' => DB::table('social_identities')->where('user_id', $request->user()->id)->pluck('provider'),
             'socialStatus' => $request->session()->get('socialStatus'),
+            'verificationUrl' => $request->user()->hasVerifiedEmail() ? null : route('verification.notice', absolute: false),
         ]);
     }
 }

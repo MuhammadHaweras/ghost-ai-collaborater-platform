@@ -8,7 +8,7 @@ Update this file whenever the current phase, active feature, or implementation s
 
 ## Current Goal
 
-- Integrate React Flow into the project workspace.
+- Implement workspace sharing and the collaborative canvas across Features 09–16.
 
 ## Completed
 
@@ -31,18 +31,22 @@ Update this file whenever the current phase, active feature, or implementation s
 - Both New Project buttons open the same Inertia dialog and take users to the saved workspace. The create dialog uses a name field, and the workspace URL uses the assigned ID. Rename and delete refresh the sidebar and return to the appropriate workspace or editor home. Invalid names keep the dialog open with server feedback beside the field.
 - Completed [Feature 08](feature-specs/08-editor-workspace-shell.md). The project workspace shows the active project name, a full-viewport canvas placeholder, a disabled Share button, and a right-hand AI placeholder that opens over the canvas. Escape dismisses the AI panel and returns focus to its toggle.
 - The Projects sidebar opens on the active project's My Projects or Shared tab and highlights its row. Forbidden and missing workspace requests show a shared recovery page with a Back to editor link, preserving HTTP 403 and 404 on direct loads and Inertia visits.
+- Implemented the Feature 09 Share dialog and collaborator routes. Owners can grant and revoke access by email and copy the workspace URL. Collaborators can view the membership list. Feature tests cover role boundaries, invitation validation, and access revocation.
+- Added signed Fortify email verification for collaborator access. Unverified members retain access to their own projects and can request a verification link through Profile settings or the workspace recovery page.
+- Implemented Features 10–16 with React Flow workspaces, signed project room access, live cursors, and synchronized shapes, node labels, geometry, edge labels, and node colors.
 
 ## In Progress
 
-- None.
+- Interactive browser checks are pending. The browser host was unavailable for testing with an isolated session.
 
 ## Next Up
 
-- Integrate React Flow editing into the canvas, then add Yjs and Hocuspocus collaboration and presence.
+- Check clipboard and focus behavior, node and edge gestures, and workspace layout in a browser when an isolated session is available.
+- Persist canvas snapshots for recovery after a collaboration service restart.
 
 ## Open Questions
 
-- None for Feature 08.
+- None for the collaborative canvas increment.
 
 ## Architecture Decisions
 
@@ -65,3 +69,6 @@ Update this file whenever the current phase, active feature, or implementation s
 - Chrome verified both create entry points, protection against duplicate submission, validation feedback, keyboard rename, all delete destinations, and shared workspace navigation and reload.
 - Feature 08 passed the full PHPUnit suite on SQLite (66 tests, 507 assertions), Pint, TypeScript checking, and the production build. The projects module tests confirm that direct and Inertia recovery responses omit project props and pending project-creation flash data.
 - Chrome checks against the production bundle with fixture data verified the canvas bounds, AI keyboard controls and focus return, disabled Share button, owner and collaborator highlights, project dialogs, and recovery links at desktop and narrow widths.
+- Feature 09 and Laravel room credential issuance passed the full PHPUnit suite (76 tests, 574 assertions), Pint, TypeScript checking, and the production build. Live HTTP checks with separate sessions verified CSRF rejection, workspace access after an invitation, and 403 recovery after removal.
+- Features 09–16 passed PHPUnit (78 tests, 619 assertions), Pint, TypeScript checking, the production build, and three WebSocket integration tests. A live Laravel and Hocuspocus run verified signed email verification, room credential issuance, two-client synchronization, and access denial after revocation. Docker Compose configuration validated. The Docker daemon was unavailable for the image build.
+- Local collaboration uses `COLLABORATION_SECRET` in `.env` and `docker compose up --build collaboration`. `npm run collaboration` runs the service on the host when developing without Docker.

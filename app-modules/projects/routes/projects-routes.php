@@ -1,7 +1,9 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Projects\Http\Controllers\ProjectCollaboratorController;
 use Modules\Projects\Http\Controllers\ProjectController;
+use Modules\Projects\Http\Controllers\ProjectRoomTokenController;
 use Modules\Projects\Models\Project;
 
 Route::middleware(['web', 'auth'])->prefix('projects')->name('projects.')->group(function (): void {
@@ -10,4 +12,9 @@ Route::middleware(['web', 'auth'])->prefix('projects')->name('projects.')->group
     Route::get('/{project}', [ProjectController::class, 'show'])->name('show')->can('view', 'project');
     Route::patch('/{project}', [ProjectController::class, 'update'])->name('update')->can('update', 'project');
     Route::delete('/{project}', [ProjectController::class, 'destroy'])->name('destroy')->can('delete', 'project');
+    Route::get('/{project}/collaborators', [ProjectCollaboratorController::class, 'index'])->name('collaborators.index')->can('view', 'project');
+    Route::post('/{project}/collaborators', [ProjectCollaboratorController::class, 'store'])->name('collaborators.store')->can('manageCollaborators', 'project');
+    Route::delete('/{project}/collaborators/{collaborator}', [ProjectCollaboratorController::class, 'destroy'])
+        ->whereNumber('collaborator')->name('collaborators.destroy')->can('manageCollaborators', 'project');
+    Route::post('/{project}/room-token', ProjectRoomTokenController::class)->name('room-token')->can('view', 'project');
 });

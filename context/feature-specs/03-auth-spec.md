@@ -35,7 +35,7 @@ Share the signed-in user's name and email through an explicit `auth.user` Inerti
 
 Profile settings must be accessible only to signed-in users. Let users edit their name and email through `PUT /user/profile-information` and change their password through `PUT /user/password` using their current password and a confirmed new password. Show Fortify's validation feedback for the form submitted. Sign out submits a POST from the menu.
 
-Two-factor and passkey routes are enabled in the current configuration. Their enrollment and management screens are outside this feature. Email verification is disabled. The forms and menu in this feature use the installed dependencies.
+Two-factor and passkey routes are enabled in the current configuration. Their enrollment and management screens are outside this feature. [Project sharing](09-share-dialog.md) enables signed Fortify email verification for collaborator access. The forms and menu in this feature use the installed dependencies.
 
 ## Acceptance checks
 

@@ -11,6 +11,8 @@ interface WorkspaceControls {
     isAiPanelOpen: boolean;
     onToggleAiPanel: () => void;
     aiToggleRef: Ref<HTMLButtonElement>;
+    shareButtonRef: Ref<HTMLButtonElement>;
+    onShare: () => void;
 }
 
 interface EditorNavbarProps {
@@ -69,7 +71,7 @@ export function EditorNavbar({
                         >
                             <Sparkles className="size-5" aria-hidden="true" />
                         </Button>
-                        <Button type="button" variant="outline" size="sm" className="rounded-xl" disabled>
+                        <Button ref={workspace.shareButtonRef} type="button" variant="outline" size="sm" className="rounded-xl" aria-haspopup="dialog" onClick={workspace.onShare}>
                             Share
                         </Button>
                     </>

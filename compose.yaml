@@ -1,0 +1,10 @@
+services:
+  collaboration:
+    build:
+      context: .
+      dockerfile: app-modules/projects/collaboration/Dockerfile
+    environment:
+      COLLABORATION_SECRET: ${COLLABORATION_SECRET:?Set COLLABORATION_SECRET in .env}
+      COLLABORATION_HOST: 0.0.0.0
+    ports:
+      - '127.0.0.1:1234:1234'

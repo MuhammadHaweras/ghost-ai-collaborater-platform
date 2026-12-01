@@ -15,7 +15,7 @@ class ProjectPolicy
     public function view(User $user, Project $project): bool
     {
         return $user->id === $project->owner_id
-            || $project->collaborators()->where('email', $user->email)->exists();
+            || ($user->hasVerifiedEmail() && $project->collaborators()->where('email', $user->email)->exists());
     }
 
     public function create(User $user): bool
@@ -29,6 +29,11 @@ class ProjectPolicy
     }
 
     public function delete(User $user, Project $project): bool
+    {
+        return $user->id === $project->owner_id;
+    }
+
+    public function manageCollaborators(User $user, Project $project): bool
     {
         return $user->id === $project->owner_id;
     }
