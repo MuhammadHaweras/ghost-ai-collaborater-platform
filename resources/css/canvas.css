@@ -1,0 +1,99 @@
+.project-canvas {
+    --canvas-edge-color: #f8fafc;
+    --xy-background-color: var(--bg-base);
+    --xy-minimap-background-color: var(--bg-surface);
+    --xy-minimap-mask-background-color: color-mix(in srgb, var(--bg-base) 65%, transparent);
+    --xy-minimap-mask-stroke-color: var(--border-subtle);
+    --xy-minimap-mask-stroke-width: 2;
+    --xy-controls-button-background-color: var(--bg-surface);
+    --xy-controls-button-background-color-hover: var(--bg-subtle);
+    --xy-controls-button-border-color: var(--border-default);
+    --xy-controls-button-color: var(--text-secondary);
+    --xy-controls-button-color-hover: var(--text-primary);
+    --xy-edge-stroke: var(--canvas-edge-color);
+    --xy-edge-stroke-selected: var(--canvas-edge-color);
+    --xy-connectionline-stroke: var(--canvas-edge-color);
+}
+
+.project-canvas .react-flow__edge-path {
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.project-canvas .react-flow__controls,
+.project-canvas .react-flow__minimap {
+    overflow: hidden;
+    border: 1px solid var(--border-default);
+    border-radius: 0.75rem;
+}
+
+.project-canvas .react-flow__controls button:last-child {
+    border-bottom: 0;
+}
+
+.project-canvas .react-flow__minimap-svg {
+    width: 8.5rem;
+    height: 6.25rem;
+}
+
+.project-canvas .canvas-connection-handle {
+    z-index: 2;
+    width: 0.55rem;
+    height: 0.55rem;
+    border: 1px solid var(--bg-base);
+    border-radius: 50%;
+    background: var(--canvas-edge-color);
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+
+.project-canvas .react-flow__node:hover .canvas-connection-handle,
+.project-canvas .react-flow__node:focus-within .canvas-connection-handle,
+.project-canvas .react-flow__node.selected .canvas-connection-handle,
+.project-canvas .canvas-connection-handle.connectingto,
+.project-canvas .canvas-connection-handle.connectingfrom {
+    opacity: 1;
+}
+
+.project-canvas .canvas-resize-line {
+    opacity: 0.3;
+}
+
+.project-canvas .canvas-resize-handle {
+    border-radius: 2px;
+    opacity: 0.85;
+}
+
+.project-canvas .canvas-node-label {
+    field-sizing: content;
+    max-height: 100%;
+}
+
+.project-canvas .canvas-edge-label-input {
+    field-sizing: content;
+    min-width: 5.5rem;
+    max-width: 14rem;
+}
+
+.project-canvas .canvas-color-swatch {
+    border: 1px solid var(--swatch-ink);
+    background-color: var(--swatch-fill);
+    transition: box-shadow 120ms ease;
+}
+
+.project-canvas .canvas-color-swatch:hover,
+.project-canvas .canvas-color-swatch[aria-pressed='true'] {
+    box-shadow: 0 0 0 1px var(--swatch-ink), 0 0 7px color-mix(in srgb, var(--swatch-ink) 45%, transparent);
+}
+
+@media (width < 40rem) {
+    .project-canvas .react-flow__controls,
+    .project-canvas .react-flow__minimap {
+        bottom: 3.25rem;
+    }
+
+    .project-canvas .react-flow__minimap-svg {
+        width: 6rem;
+        height: 4.5rem;
+    }
+}

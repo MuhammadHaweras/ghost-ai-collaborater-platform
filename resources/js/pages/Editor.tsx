@@ -1,26 +1,32 @@
 import { Head } from '@inertiajs/react';
-import { Plus, Workflow } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { Suspense, lazy, useId, useRef, useState } from 'react';
 import { EditorAiPanel } from '@/components/editor/editor-ai-panel';
 import { EditorNavbar } from '@/components/editor/editor-navbar';
 import { ProjectDialog } from '@/components/editor/project-dialog';
 import { ProjectSidebar } from '@/components/editor/project-sidebar';
+import { ShareDialog } from '@/components/editor/share-dialog';
 import { useProjectDialogs, type EditorProject } from '@/components/editor/use-project-dialogs';
 import { Button } from '@/components/ui/button';
 import type { AuthenticatedPageProps } from '@/types/auth';
+
+const ProjectCanvas = lazy(() => import('@/components/editor/canvas/project-canvas'));
 
 interface EditorProps extends AuthenticatedPageProps {
     projects: EditorProject[];
     sharedProjects: EditorProject[];
     activeProject: EditorProject | null;
+    workspace: { collaboratorsUrl: string; roomTokenUrl: string; memberId: string } | null;
 }
 
-export default function Editor({ auth, projects, sharedProjects, activeProject }: EditorProps) {
+export default function Editor({ auth, projects, sharedProjects, activeProject, workspace }: EditorProps) {
     const [openPanel, setOpenPanel] = useState<'projects' | 'ai' | null>(null);
     const sidebarId = useId();
     const aiPanelId = useId();
     const toggleButtonRef = useRef<HTMLButtonElement>(null);
     const aiToggleRef = useRef<HTMLButtonElement>(null);
+    const shareButtonRef = useRef<HTMLButtonElement>(null);
+    const [sharingProjectId, setSharingProjectId] = useState<number | null>(null);
     const isSidebarOpen = openPanel === 'projects';
     const isAiPanelOpen = activeProject !== null && openPanel === 'ai';
     const activeProjectId = activeProject?.id ?? null;
@@ -59,6 +65,8 @@ export default function Editor({ auth, projects, sharedProjects, activeProject }
                     isAiPanelOpen,
                     onToggleAiPanel: () => isAiPanelOpen ? closeAiPanel() : setOpenPanel('ai'),
                     aiToggleRef,
+                    shareButtonRef,
+                    onShare: () => setSharingProjectId(activeProject.id),
                 } : undefined}
             />
             <div className="relative isolate min-h-0 flex-1 overflow-hidden">
@@ -80,16 +88,12 @@ export default function Editor({ auth, projects, sharedProjects, activeProject }
                     activeProjectId={activeProjectId}
                     onOpenDialog={projectDialogs.open}
                 />
-                <main aria-label={activeProject ? 'Editor canvas' : 'Project picker'} className="grid h-full place-items-center overflow-y-auto px-6 py-8 text-center">
-                    {activeProject ? (
-                        <div className="flex flex-col items-center gap-3">
-                            <div className="rounded-2xl border border-surface-border bg-surface p-3 text-copy-muted">
-                                <Workflow className="size-8" aria-hidden="true" />
-                            </div>
-                            <h2 className="text-base font-semibold">Design canvas</h2>
-                            <p className="text-sm text-copy-muted">Your architecture diagram will appear here.</p>
-                        </div>
-                    ) : (
+                {activeProject && workspace ? (
+                    <Suspense fallback={<main aria-label="Editor canvas" className="h-full bg-base" aria-busy="true" />}>
+                        <ProjectCanvas key={activeProject.id} tokenUrl={workspace.roomTokenUrl} memberId={workspace.memberId} memberName={auth.user.name} />
+                    </Suspense>
+                ) : (
+                    <main aria-label="Project picker" className="grid h-full place-items-center overflow-y-auto px-6 py-8 text-center">
                         <div className="flex max-w-2xl flex-col items-center gap-3">
                             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Create a project or open an existing one</h1>
                             <p className="text-sm text-copy-muted sm:text-base">Start a new architecture workspace, or choose a project from the sidebar.</p>
@@ -98,11 +102,21 @@ export default function Editor({ auth, projects, sharedProjects, activeProject }
                                 New Project
                             </Button>
                         </div>
-                    )}
-                </main>
+                    </main>
+                )}
                 {activeProject && <EditorAiPanel id={aiPanelId} isOpen={isAiPanelOpen} onClose={closeAiPanel} />}
             </div>
             <ProjectDialog state={projectDialogs} onTriggerRemoved={() => toggleButtonRef.current?.focus()} />
+            {activeProject && workspace && (
+                <ShareDialog
+                    key={activeProject.id}
+                    isOpen={sharingProjectId === activeProject.id}
+                    onOpenChange={(open) => setSharingProjectId(open ? activeProject.id : null)}
+                    projectName={activeProject.name}
+                    collaboratorsUrl={workspace.collaboratorsUrl}
+                    triggerRef={shareButtonRef}
+                />
+            )}
         </div>
     );
 }

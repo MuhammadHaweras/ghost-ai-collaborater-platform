@@ -34,10 +34,11 @@
 ## Auth and Collaboration Model
 
 - Fortify handles password authentication. Socialite signs users into the same web session through Google and GitHub. Each external identity is keyed by provider and provider account ID. The application stores no provider access or refresh tokens.
-- Fortify profile settings save the new email directly and clear the previous email's verification status and reset tokens.
+- Fortify verifies email ownership with signed links. Profile settings save the new email directly and clear the previous email's verification status and reset tokens. Collaborator access resumes once the current address is verified.
 - Each project belongs to one user through `projects.owner_id`. Collaborator membership is keyed by project and email, so an email can belong to more than one project. Deleting a project removes its memberships.
-- Eloquent stores ownership and memberships. Policies control project reads, mutations, and artifact access.
+- Eloquent stores ownership and memberships. Policies control project reads, mutations, and artifact access. Owners retain access to their own projects while verifying their email. An email-matched collaborator must have verified their current account address.
 - Laravel checks project access before issuing short-lived room credentials. Hocuspocus verifies credentials against the requested document.
+- The collaboration service retains live graph updates in memory across client disconnects. Saving and restoring canvas snapshots across service restarts is a separate increment.
 - Yjs Awareness carries transient cursor and presence state.
 
 ## Starter System Designs

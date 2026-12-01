@@ -60,12 +60,17 @@ class ProjectController
                 ->whereBelongsTo($user, 'owner')
                 ->orderBy('id')
                 ->get(['id', 'name']),
-            'sharedProjects' => Project::query()
+            'sharedProjects' => $user->hasVerifiedEmail() ? Project::query()
                 ->where('owner_id', '!=', $user->id)
                 ->whereRelation('collaborators', 'email', $user->email)
                 ->orderBy('id')
-                ->get(['id', 'name']),
+                ->get(['id', 'name']) : [],
             'activeProject' => $activeProject?->only(['id', 'name']),
+            'workspace' => $activeProject ? [
+                'collaboratorsUrl' => route('projects.collaborators.index', $activeProject, absolute: false),
+                'roomTokenUrl' => route('projects.room-token', $activeProject, absolute: false),
+                'memberId' => (string) $user->id,
+            ] : null,
         ]);
     }
 }

@@ -9,6 +9,7 @@ import type { AuthenticatedPageProps } from '@/types/auth';
 interface ProfileProps extends AuthenticatedPageProps {
     connectedProviders: string[];
     socialStatus: string | null;
+    verificationUrl: string | null;
 }
 
 interface Notice {
@@ -16,7 +17,7 @@ interface Notice {
     message: string;
 }
 
-export default function Profile({ auth, connectedProviders, socialStatus }: ProfileProps) {
+export default function Profile({ auth, connectedProviders, socialStatus, verificationUrl }: ProfileProps) {
     const [notice, setNotice] = useState<Notice | null>(socialStatus ? { kind: 'success', message: socialStatus } : null);
     useEffect(() => {
         if (!notice) return;
@@ -55,6 +56,7 @@ export default function Profile({ auth, connectedProviders, socialStatus }: Prof
                         <h2 className="font-medium">Account details</h2>
                         <AuthField label="Name" name="name" autoComplete="name" defaultValue={auth.user.name} error={errors.name} />
                         <AuthField key={auth.user.email} label="Email" type="email" name="email" autoComplete="email" defaultValue={auth.user.email} error={errors.email} />
+                        {verificationUrl && <Link href={verificationUrl} className="justify-self-start text-sm text-brand hover:underline">Verify email for shared projects</Link>}
                         <Button className="justify-self-start" disabled={processing}>Save changes</Button>
                     </>
                 )}

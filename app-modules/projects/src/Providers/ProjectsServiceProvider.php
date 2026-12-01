@@ -27,6 +27,9 @@ class ProjectsServiceProvider extends ServiceProvider
             return $response->render('ProjectWorkspaceError', [
                 'status' => $status,
                 'editorUrl' => route('editor', absolute: false),
+                'verificationUrl' => $status === Response::HTTP_FORBIDDEN && $response->request->user()?->hasVerifiedEmail() === false
+                    ? route('verification.notice', absolute: false)
+                    : null,
             ]);
         });
     }

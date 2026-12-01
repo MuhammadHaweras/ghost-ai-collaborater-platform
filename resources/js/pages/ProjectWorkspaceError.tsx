@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 interface ProjectWorkspaceErrorProps {
     status: 403 | 404;
     editorUrl: string;
+    verificationUrl: string | null;
 }
 
 const messages = {
@@ -18,7 +19,7 @@ const messages = {
     },
 };
 
-export default function ProjectWorkspaceError({ status, editorUrl }: ProjectWorkspaceErrorProps) {
+export default function ProjectWorkspaceError({ status, editorUrl, verificationUrl }: ProjectWorkspaceErrorProps) {
     const { title, description } = messages[status];
 
     return (
@@ -30,6 +31,7 @@ export default function ProjectWorkspaceError({ status, editorUrl }: ProjectWork
                 </div>
                 <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
                 <p className="text-sm text-copy-muted">{description}</p>
+                {verificationUrl && <Link href={verificationUrl} className="text-sm text-brand hover:underline">Verify email for shared projects</Link>}
                 <Button asChild className="mt-2">
                     <Link href={editorUrl}>Back to editor</Link>
                 </Button>

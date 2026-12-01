@@ -46,6 +46,11 @@ class FortifyServiceProvider extends ServiceProvider
             'status' => $request->session()->get('status'),
         ]));
         Fortify::registerView(fn (): Response => Inertia::render('auth/Register'));
+        Fortify::verifyEmailView(fn (Request $request): Response => Inertia::render('auth/VerifyEmail', [
+            'email' => $request->user()->email,
+            'status' => $request->session()->get('status'),
+            'resendUrl' => route('verification.send', absolute: false),
+        ]));
         Fortify::requestPasswordResetLinkView(fn (Request $request): Response => Inertia::render('auth/ForgotPassword', [
             'status' => $request->session()->get('status'),
         ]));
