@@ -14,6 +14,7 @@ const aliases = registerHooks({
     },
 });
 const { CanvasDocument } = await import('../../../resources/js/components/editor/canvas/canvas-document.ts');
+const { CANVAS_TEMPLATES, materializeTemplateGraph } = await import('../../../resources/js/components/editor/starter-templates.ts');
 aliases.deregister();
 
 const secret = 'test-only-collaboration-secret-at-least-32-bytes';
@@ -163,4 +164,133 @@ test('reconnect gets a fresh credential and reloads the room after its last clie
     const newcomer = connect(t, room);
     await eventually(() => newcomer.provider.synced && newcomer.canvas.snapshot().nodes.length === 1, 'the empty client receives the previously saved graph');
     assert.equal(newcomer.canvas.snapshot().nodes[0].data.label, 'Kept across reconnect');
+});
+
+test('each starter template creates fresh graph IDs and preserves its node and edge data', () => {
+    for (const template of CANVAS_TEMPLATES) {
+        const first = materializeTemplateGraph(template);
+        const second = materializeTemplateGraph(template);
+        const localIds = new Set([...template.graph.nodes, ...template.graph.edges].map(({ id }) => id));
+        const importedIds = [...first.nodes, ...first.edges, ...second.nodes, ...second.edges].map(({ id }) => id);
+
+        assert.equal(new Set(importedIds).size, importedIds.length);
+        assert.ok(importedIds.every((id) => !localIds.has(id)));
+        for (const [index, node] of template.graph.nodes.entries()) {
+            assert.deepEqual(first.nodes[index], { ...node, id: first.nodes[index].id });
+            assert.notEqual(first.nodes[index].position, node.position);
+            assert.notEqual(first.nodes[index].data, node.data);
+        }
+        for (const [index, edge] of template.graph.edges.entries()) {
+            const source = template.graph.nodes.findIndex(({ id }) => id === edge.source);
+            const target = template.graph.nodes.findIndex(({ id }) => id === edge.target);
+            assert.deepEqual(first.edges[index], { ...edge, id: first.edges[index].id, source: first.nodes[source].id, target: first.nodes[target].id });
+            assert.notEqual(first.edges[index].data, edge.data);
+        }
+    }
+});
+
+test('a starter template initializes an empty room once and preserves later edits', { timeout: 12000 }, async (t) => {
+    const owner = connect(t, 'project:401');
+    const member = connect(t, 'project:401', { token: credential('project:401', { memberId: '2' }) });
+    const otherRoom = connect(t, 'project:402');
+    await eventually(() => [owner, member, otherRoom].every(({ provider }) => provider.synced), 'all clients sync');
+
+    const template = CANVAS_TEMPLATES.find(({ id }) => id === 'microservices');
+    const initial = materializeTemplateGraph(template);
+    const ownerUpdates = [];
+    const memberUpdates = [];
+    const unsubscribeOwner = owner.canvas.subscribe((graph) => ownerUpdates.push(graph));
+    const unsubscribeMember = member.canvas.subscribe((graph) => memberUpdates.push(graph));
+
+    assert.equal(owner.canvas.initializeGraph(initial), true);
+    await eventually(() => member.canvas.snapshot().edges.some(({ id }) => id === initial.edges[0].id), 'member receives the starter graph');
+    unsubscribeOwner();
+    unsubscribeMember();
+    assert.deepEqual(ownerUpdates, [initial]);
+    assert.deepEqual(memberUpdates, [initial]);
+    assert.deepEqual(otherRoom.canvas.snapshot(), { nodes: [], edges: [] });
+
+    member.canvas.setNodeLabel(initial.nodes[0].id, 'Edited client');
+    member.canvas.setEdgeLabel(initial.edges[0].id, 'Edited connection');
+    await eventually(() => owner.canvas.snapshot().nodes[0].data.label === 'Edited client'
+        && owner.canvas.snapshot().edges[0].data.label === 'Edited connection', 'imported nodes and edges can be edited collaboratively');
+
+    const editedGraph = owner.canvas.snapshot();
+    const otherGraph = materializeTemplateGraph(template);
+    assert.equal(owner.canvas.initializeGraph(otherGraph), false);
+    assert.deepEqual(owner.canvas.snapshot(), editedGraph);
+    assert.equal(otherRoom.canvas.initializeGraph(otherGraph), true);
+    assert.deepEqual(otherRoom.canvas.snapshot(), otherGraph);
+});
+
+test('canvas history groups the label session, keeps separate gestures, and resets redo after a new edit', (t) => {
+    const document = new Doc();
+    t.after(() => document.destroy());
+    const canvas = new CanvasDocument(document);
+    const starter = node();
+    let history;
+    t.after(canvas.subscribeHistory((state) => { history = state; }));
+
+    canvas.initializeGraph({ nodes: [starter], edges: [] });
+    assert.deepEqual(history, { canUndo: false, canRedo: false });
+    canvas.setNodeLabel(starter.id, 'A');
+    canvas.setNodeLabel(starter.id, 'API');
+    canvas.finishNodeLabelEdit();
+    canvas.setNodeLabel(starter.id, 'Gateway');
+    canvas.finishNodeLabelEdit();
+    const position = { x: 85, y: 120 };
+    canvas.moveNodes(new Map([[starter.id, position]]));
+    canvas.resizeNode(starter.id, position, 220, 100);
+
+    canvas.undo();
+    assert.deepEqual(canvas.snapshot().nodes[0], { ...starter, position, data: { ...starter.data, label: 'Gateway' } });
+    canvas.undo();
+    assert.deepEqual(canvas.snapshot().nodes[0].position, starter.position);
+    canvas.undo();
+    assert.equal(canvas.snapshot().nodes[0].data.label, 'API');
+    canvas.undo();
+    assert.deepEqual(canvas.snapshot().nodes, [starter]);
+    assert.deepEqual(history, { canUndo: false, canRedo: true });
+
+    canvas.redo();
+    assert.equal(canvas.snapshot().nodes[0].data.label, 'API');
+    canvas.moveNodes(new Map([[starter.id, { ...starter.position }]]));
+    assert.deepEqual(history, { canUndo: true, canRedo: true });
+    canvas.setNodeColor(starter.id, 'teal');
+    assert.deepEqual(history, { canUndo: true, canRedo: false });
+});
+
+test('undo and redo sync as graph updates and retain collaborators’ edits', { timeout: 12000 }, async (t) => {
+    const owner = connect(t, 'project:501');
+    const member = connect(t, 'project:501', { token: credential('project:501', { memberId: '2' }) });
+    await eventually(() => owner.provider.synced && member.provider.synced, 'both clients sync');
+
+    const source = node();
+    const target = node();
+    const edge = { id: randomUUID(), source: source.id, target: target.id, data: { label: 'HTTP' } };
+    member.canvas.initializeGraph({ nodes: [source, target], edges: [edge] });
+    await eventually(() => owner.canvas.snapshot().edges.length === 1, 'owner sees the initial graph');
+    let history;
+    t.after(owner.canvas.subscribeHistory((state) => { history = state; }));
+    assert.deepEqual(history, { canUndo: false, canRedo: false });
+
+    owner.canvas.setEdgeLabel(edge.id, 'HTTPS');
+    await eventually(() => member.canvas.snapshot().edges[0]?.data.label === 'HTTPS', 'member sees the label edit');
+    member.canvas.setNodeColor(target.id, 'teal');
+    member.canvas.setEdgeLabel(edge.id, 'gRPC');
+    await eventually(() => owner.canvas.snapshot().edges[0]?.data.label === 'gRPC', 'owner sees the later member edits');
+    owner.canvas.undo();
+    assert.equal(owner.canvas.snapshot().edges[0].data.label, 'gRPC');
+    assert.deepEqual(history, { canUndo: false, canRedo: false });
+
+    owner.canvas.remove(new Set([source.id]), new Set());
+    await eventually(() => member.canvas.snapshot().edges.length === 0, 'deleting a node also removes its edge');
+    owner.canvas.undo();
+    await eventually(() => member.canvas.snapshot().edges[0]?.data.label === 'gRPC', 'undo restores the node and edge together');
+    assert.deepEqual(member.canvas.snapshot().nodes.find(({ id }) => id === target.id)?.data, { ...target.data, color: 'teal' });
+
+    owner.canvas.redo();
+    await eventually(() => member.canvas.snapshot().edges.length === 0, 'redo removes the node and edge again');
+    assert.deepEqual(member.canvas.snapshot().nodes, [{ ...target, data: { ...target.data, color: 'teal' } }]);
+    assert.deepEqual(history, { canUndo: true, canRedo: false });
 });

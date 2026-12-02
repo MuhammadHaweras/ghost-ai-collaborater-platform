@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Doc } from 'yjs';
 import { projectRequest } from '@/lib/project-request';
 import { isCanvasPosition, type CanvasGraph, type CanvasPosition } from '@/types/canvas';
-import { CanvasDocument } from './canvas-document';
+import { CanvasDocument, type CanvasHistory } from './canvas-document';
 
 export type RoomStatus = 'connecting' | 'synced' | 'disconnected' | 'access-denied';
 
@@ -57,21 +57,28 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
     const [status, setStatus] = useState<RoomStatus>('connecting');
     const [document, setDocument] = useState<CanvasDocument | null>(null);
     const [graph, setGraph] = useState<CanvasGraph>(emptyGraph);
+    const [history, setHistory] = useState<CanvasHistory>({ canUndo: false, canRedo: false });
     const [cursors, setCursors] = useState<RoomCursor[]>([]);
     const providerRef = useRef<HocuspocusProvider | null>(null);
     const retryRef = useRef<(() => void) | null>(null);
+    const syncedDocumentRef = useRef<(() => CanvasDocument | null) | null>(null);
 
     useEffect(() => {
         const lifetime = new AbortController();
         const doc = new Doc();
         const canvas = new CanvasDocument(doc);
         const unsubscribe = canvas.subscribe(setGraph);
+        const unsubscribeHistory = canvas.subscribeHistory(setHistory);
         const hue = Array.from(memberId).reduce((color, digit) => (color * 31 + digit.charCodeAt(0)) % 360, 0);
         let provider: HocuspocusProvider | null = null;
         let refreshCursors: (() => void) | undefined;
         let starting = false;
         let authFailure: RoomStatus | null = null;
         let hasConnected = false;
+
+        syncedDocumentRef.current = () => !lifetime.signal.aborted && !authFailure
+            && provider?.synced && provider.isAuthenticated
+            && provider.configuration.websocketProvider.status === 'connected' ? canvas : null;
 
         setDocument(canvas);
         setGraph(emptyGraph);
@@ -159,7 +166,9 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
             lifetime.abort();
             retryRef.current = null;
             providerRef.current = null;
+            syncedDocumentRef.current = null;
             unsubscribe();
+            unsubscribeHistory();
             if (refreshCursors) provider?.awareness?.off('change', refreshCursors);
             provider?.awareness?.setLocalState(null);
             provider?.destroy();
@@ -171,5 +180,11 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
         providerRef.current?.setAwarenessField('cursor', position);
     }, []);
 
-    return { status, document, graph, cursors, publishCursor, retry: () => retryRef.current?.() };
+    const getSyncedDocument = useCallback(() => syncedDocumentRef.current?.() ?? null, []);
+
+    return {
+        status, document, graph, history, cursors, publishCursor,
+        retry: () => retryRef.current?.(),
+        getSyncedDocument,
+    };
 }

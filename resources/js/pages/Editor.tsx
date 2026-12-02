@@ -59,7 +59,7 @@ export default function Editor({ auth, projects, sharedProjects, activeProject, 
                 sidebarId={sidebarId}
                 onToggleSidebar={() => setOpenPanel((panel) => panel === 'projects' ? null : 'projects')}
                 toggleButtonRef={toggleButtonRef}
-                workspace={activeProject ? {
+                workspace={activeProject && workspace ? {
                     name: activeProject.name,
                     aiPanelId,
                     isAiPanelOpen,
@@ -90,7 +90,14 @@ export default function Editor({ auth, projects, sharedProjects, activeProject, 
                 />
                 {activeProject && workspace ? (
                     <Suspense fallback={<main aria-label="Editor canvas" className="h-full bg-base" aria-busy="true" />}>
-                        <ProjectCanvas key={activeProject.id} tokenUrl={workspace.roomTokenUrl} memberId={workspace.memberId} memberName={auth.user.name} />
+                        <ProjectCanvas
+                            key={activeProject.id}
+                            tokenUrl={workspace.roomTokenUrl}
+                            memberId={workspace.memberId}
+                            memberName={auth.user.name}
+                            starterTemplate={projectDialogs.pendingTemplate}
+                            onStarterHandled={projectDialogs.clearPendingTemplate}
+                        />
                     </Suspense>
                 ) : (
                     <main aria-label="Project picker" className="grid h-full place-items-center overflow-y-auto px-6 py-8 text-center">

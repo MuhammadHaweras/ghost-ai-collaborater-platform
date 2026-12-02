@@ -40,14 +40,13 @@
 - Laravel checks project access before issuing short-lived room credentials. Hocuspocus verifies credentials against the requested document.
 - The collaboration service retains live graph updates in memory across client disconnects. Saving and restoring canvas snapshots across service restarts is a separate increment.
 - Yjs Awareness carries transient cursor and presence state.
+- Each open workspace tracks its own canvas undo and redo history through Yjs. History records the client's graph edits, excludes starter initialization and updates from collaborators, and sends undo and redo as ordinary room updates.
 
 ## Starter System Designs
 
-- Prebuilt templates are static canvas snapshots stored in the codebase.
-- An import applies the template to the active Yjs document.
-- Import can occur on canvas creation or from within the editor at any time.
-- Template data follows the same node/edge schema as user-created canvas content.
-- Templates do not require a separate database record; they are resolved by template ID at import time.
+- The starter catalog contains static graphs stored in the frontend codebase and identified by template ID. Each graph uses the same node and edge schema as user-created diagrams.
+- The Create Project dialog passes the selected template to the new workspace using the created project ID. A blank canvas is the default.
+- After the room syncs, the editor generates fresh node and edge IDs and remaps edge endpoints. The canvas document initializes an empty graph in one Yjs transaction, and Hocuspocus synchronizes that update. React Flow fits the initial graph. [Starter canvas templates](feature-specs/18-starter-templates.md)
 
 ## AI Generation Model
 

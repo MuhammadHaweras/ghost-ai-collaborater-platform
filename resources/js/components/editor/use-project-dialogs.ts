@@ -1,5 +1,6 @@
 import { router, useForm } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import type { CanvasTemplate } from './starter-templates';
 
 export interface EditorProject {
     id: number;
@@ -16,6 +17,8 @@ export function useProjectDialogs(currentProjectId: number | null) {
         activeProjectId: number | null;
     } | null>(null);
     const [isOpeningWorkspace, setIsOpeningWorkspace] = useState(false);
+    const [selectedTemplate, setSelectedTemplate] = useState<CanvasTemplate | null>(null);
+    const [pendingTemplates, setPendingTemplates] = useState(() => new Map<number, CanvasTemplate>());
     const nameForm = useForm({ name: '' });
     const deleteForm = useForm({});
     const trigger = useRef<HTMLButtonElement | null>(null);
@@ -27,6 +30,7 @@ export function useProjectDialogs(currentProjectId: number | null) {
         }
 
         trigger.current = button;
+        setSelectedTemplate(null);
         nameForm.setData('name', action.type === 'rename' ? action.project.name : '');
         nameForm.clearErrors();
         setOpenedDialog({ action, activeProjectId: currentProjectId });
@@ -37,6 +41,18 @@ export function useProjectDialogs(currentProjectId: number | null) {
             setOpenedDialog(null);
         }
     }
+
+    const clearPendingTemplate = useCallback(() => {
+        if (currentProjectId === null) return;
+
+        setPendingTemplates((previous) => {
+            if (!previous.has(currentProjectId)) return previous;
+
+            const next = new Map(previous);
+            next.delete(currentProjectId);
+            return next;
+        });
+    }, [currentProjectId]);
 
     function submit() {
         if (!openedDialog || isSubmitting) {
@@ -67,6 +83,9 @@ export function useProjectDialogs(currentProjectId: number | null) {
             nameForm.post('/projects', {
                 onSuccess: ({ flash }) => {
                     const id = flash.createdProjectId;
+                    if (typeof id === 'number' && selectedTemplate) {
+                        setPendingTemplates((previous) => new Map(previous).set(id, selectedTemplate));
+                    }
                     finish(typeof id === 'number' ? id : null);
                 },
             });
@@ -87,6 +106,10 @@ export function useProjectDialogs(currentProjectId: number | null) {
         name: nameForm.data.name,
         nameError: nameForm.errors.name,
         setName: (name: string) => nameForm.setData('name', name),
+        selectedTemplate,
+        setSelectedTemplate,
+        pendingTemplate: currentProjectId === null ? null : pendingTemplates.get(currentProjectId) ?? null,
+        clearPendingTemplate,
         isSubmitting,
         trigger,
         open,

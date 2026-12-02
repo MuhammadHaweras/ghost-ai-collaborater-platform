@@ -1,5 +1,7 @@
 import { useId } from 'react';
 import { EditorDialogContent } from '@/components/editor/editor-dialog-content';
+import { StarterTemplatePreview } from '@/components/editor/starter-template-preview';
+import { CANVAS_TEMPLATES } from '@/components/editor/starter-templates';
 import type { useProjectDialogs } from '@/components/editor/use-project-dialogs';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogFooter } from '@/components/ui/dialog';
@@ -12,7 +14,8 @@ interface ProjectDialogProps {
 
 export function ProjectDialog({ state, onTriggerRemoved }: ProjectDialogProps) {
     const inputId = useId();
-    const { dialog, name, nameError, isSubmitting, close, submit } = state;
+    const templateId = useId();
+    const { dialog, name, nameError, isSubmitting, selectedTemplate, close, submit } = state;
     if (!dialog) {
         return null;
     }
@@ -30,7 +33,7 @@ export function ProjectDialog({ state, onTriggerRemoved }: ProjectDialogProps) {
             <EditorDialogContent
                 title={title}
                 description={description}
-                className="break-words"
+                className="max-h-[calc(100dvh-2rem)] overflow-y-auto break-words"
                 showCloseButton={!isSubmitting}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
@@ -67,6 +70,31 @@ export function ProjectDialog({ state, onTriggerRemoved }: ProjectDialogProps) {
                             />
                             {nameError && (
                                 <p id={`${inputId}-error`} role="alert" className="text-sm text-error">{nameError}</p>
+                            )}
+                        </div>
+                    )}
+                    {dialog.type === 'create' && (
+                        <div className="grid min-w-0 gap-2">
+                            <label htmlFor={templateId} className="text-sm font-medium">Starter template</label>
+                            <select
+                                id={templateId}
+                                className="h-9 w-full rounded-xl border border-input bg-subtle px-3 text-sm text-copy-primary scheme-dark outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+                                value={selectedTemplate?.id ?? ''}
+                                disabled={isSubmitting}
+                                aria-describedby={selectedTemplate ? `${templateId}-description` : undefined}
+                                onChange={(event) => {
+                                    const id = event.target.value;
+                                    state.setSelectedTemplate(CANVAS_TEMPLATES.find((template) => template.id === id) ?? null);
+                                }}
+                            >
+                                <option value="">Blank canvas</option>
+                                {CANVAS_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+                            </select>
+                            {selectedTemplate && (
+                                <div className="grid items-center gap-3 rounded-2xl border border-surface-border bg-surface p-3 sm:grid-cols-2">
+                                    <StarterTemplatePreview graph={selectedTemplate.graph} />
+                                    <p id={`${templateId}-description`} className="text-sm text-copy-muted">{selectedTemplate.description}</p>
+                                </div>
                             )}
                         </div>
                     )}

@@ -18,15 +18,14 @@ The target is a Laravel 13 modular monolith using `internachi/modular`, with a R
 ## Core User Flow
 
 1. User signs in.
-2. User creates or selects a project.
+2. User opens an existing project or creates a blank project or a project from a starter template.
 3. User enters the project workspace.
-4. User optionally imports a starter system design template into the canvas.
-5. User prompts the AI to generate or extend the system design.
-6. AI generates nodes and edges in the shared canvas.
-7. Collaborators edit and refine the design.
-8. User triggers spec generation.
-9. App persists the generated Markdown spec.
-10. User reviews or downloads the spec.
+4. User prompts the AI to generate or extend the system design.
+5. AI generates nodes and edges in the shared canvas.
+6. Collaborators edit and refine the design.
+7. User triggers spec generation.
+8. App persists the generated Markdown spec.
+9. User reviews or downloads the spec.
 
 ## Features
 
@@ -44,10 +43,8 @@ The target is a Laravel 13 modular monolith using `internachi/modular`, with a R
 
 ### Starter System Designs
 
-- A curated library of prebuilt system design templates.
-- Users can import a starter template into the canvas at any point during editing.
-- Templates are static canvas snapshots loaded directly into the active room.
-- Covers common patterns: monolith, microservices, event-driven, serverless, and more.
+- The Create Project dialog previews prebuilt system designs and defaults to a blank canvas. The initial catalog covers microservices, CI/CD pipelines, and event-driven systems.
+- Source-controlled templates use the same graph schema as user-created designs. A selected template creates editable nodes and edges when the new project’s live room syncs. [Starter canvas templates](feature-specs/18-starter-templates.md)
 
 ### AI Architecture Generation
 
@@ -87,7 +84,7 @@ The target is a Laravel 13 modular monolith using `internachi/modular`, with a R
 
 1. A signed-in user can create and open a project.
 2. Multiple users can collaborate in the same canvas simultaneously.
-3. A user can import a prebuilt starter design into the canvas.
+3. A user can create a project from a prebuilt starter design.
 4. AI can generate an architecture into the shared room from a prompt.
 5. The graph can be converted into a persisted Markdown spec.
 6. Project metadata and generated artifacts are stored in the correct layers.
