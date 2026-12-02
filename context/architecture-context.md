@@ -38,7 +38,9 @@
 - Each project belongs to one user through `projects.owner_id`. Collaborator membership is keyed by project and email, so an email can belong to more than one project. Deleting a project removes its memberships.
 - Eloquent stores ownership and memberships. Policies control project reads, mutations, and artifact access. Owners retain access to their own projects while verifying their email. An email-matched collaborator must have verified their current account address.
 - Laravel checks project access before issuing short-lived room credentials. Hocuspocus verifies credentials against the requested document.
-- The collaboration service retains live graph updates in memory across client disconnects. Saving and restoring canvas snapshots across service restarts is a separate increment.
+- Each live room merges graph edits in memory. The single Hocuspocus writer debounces saves per room and serializes writes through Laravel's service-authenticated snapshot endpoints. It retries failed writes and keeps dirty rooms in memory until their pending changes are stored.
+- Laravel stores a versioned envelope containing the full Yjs update at `canvas/{projectId}.json`. The first successful write records that key in PostgreSQL. Room loading restores the update before first sync, preserving deleted entries for reconnecting clients. A recorded snapshot that cannot be read blocks room loading so it can be retried safely.
+- Hocuspocus reports save acknowledgements to the room. The editor waits for the latest pending sync and save before reporting that the canvas is saved.
 - Yjs Awareness carries transient cursor and presence state.
 - Each open workspace tracks its own canvas undo and redo history through Yjs. History records the client's graph edits, excludes starter initialization and updates from collaborators, and sends undo and redo as ordinary room updates.
 

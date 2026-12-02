@@ -46,7 +46,8 @@ export default function Editor({ auth, projects, sharedProjects, activeProject, 
         <div
             className="flex h-dvh flex-col bg-base text-copy-primary"
             onKeyDown={(event) => {
-                if (isAiPanelOpen && event.key === 'Escape' && !event.defaultPrevented) {
+                if (isAiPanelOpen && event.key === 'Escape' && !event.defaultPrevented
+                    && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                     event.preventDefault();
                     closeAiPanel();
                 }
@@ -111,7 +112,9 @@ export default function Editor({ auth, projects, sharedProjects, activeProject, 
                         </div>
                     </main>
                 )}
-                {activeProject && <EditorAiPanel id={aiPanelId} isOpen={isAiPanelOpen} onClose={closeAiPanel} />}
+                {activeProject && workspace && (
+                    <EditorAiPanel key={activeProject.id} id={aiPanelId} isOpen={isAiPanelOpen} onClose={closeAiPanel} />
+                )}
             </div>
             <ProjectDialog state={projectDialogs} onTriggerRemoved={() => toggleButtonRef.current?.focus()} />
             {activeProject && workspace && (

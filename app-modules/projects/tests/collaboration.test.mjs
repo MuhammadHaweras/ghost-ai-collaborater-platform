@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { registerHooks } from 'node:module';
 import { after, before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -18,16 +20,60 @@ const { CANVAS_TEMPLATES, materializeTemplateGraph } = await import('../../../re
 aliases.deregister();
 
 const secret = 'test-only-collaboration-secret-at-least-32-bytes';
-const server = createCollaborationServer({ secret, port: 0, quiet: true });
+const snapshotSecret = 'test-only-snapshot-secret-at-least-32-bytes';
+const snapshots = new Map();
+const writes = new Map();
+const onWrite = new Map();
+const snapshotServer = createServer(async (request, response) => {
+    if (request.headers.authorization !== `Bearer ${snapshotSecret}`) {
+        response.writeHead(401).end();
+        return;
+    }
+    const match = /^\/internal\/projects\/([1-9]\d*)\/canvas-snapshot$/.exec(request.url);
+    if (!match) {
+        response.writeHead(404).end();
+        return;
+    }
+    const name = `project:${match[1]}`;
+    if (request.method === 'GET') {
+        const snapshot = snapshots.get(name);
+        if (!snapshot) response.writeHead(204).end();
+        else response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot));
+        return;
+    }
+
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const snapshot = JSON.parse(Buffer.concat(chunks));
+    const attempts = writes.get(name) ?? [];
+    attempts.push(snapshot);
+    writes.set(name, attempts);
+    const status = await onWrite.get(name)?.(attempts.length) ?? 204;
+    if (status === 204) snapshots.set(name, snapshot);
+    response.writeHead(status).end();
+});
+
+let server;
 let url;
 
+function makeCollaboration(options = {}) {
+    return createCollaborationServer({
+        secret, snapshotSecret, snapshotUrl: `http://127.0.0.1:${snapshotServer.address().port}`,
+        port: 0, quiet: true, debounce: 90, maxDebounce: 240, retryDelay: 180, ...options,
+    });
+}
+
 before(async () => {
+    snapshotServer.listen(0, '127.0.0.1');
+    await once(snapshotServer, 'listening');
+    server = makeCollaboration();
     await server.listen();
     url = `ws://127.0.0.1:${server.address.port}`;
 });
 
 after(async () => {
     await server.destroy();
+    snapshotServer.close();
 });
 
 function credential(document, { expires = Math.floor(Date.now() / 1000) + 120, memberId = '1', key = secret } = {}) {
@@ -39,7 +85,12 @@ function credential(document, { expires = Math.floor(Date.now() / 1000) + 120, m
 function connect(testContext, name, options = {}) {
     const document = new Doc();
     const canvas = new CanvasDocument(document);
-    const provider = new HocuspocusProvider({ url, name, document, token: credential(name), ...options });
+    const saveStates = [];
+    const provider = new HocuspocusProvider({
+        url, name, document, token: credential(name),
+        onStateless: ({ payload }) => saveStates.push(JSON.parse(payload)),
+        ...options,
+    });
     let closed = false;
     const close = () => {
         if (closed) return;
@@ -48,7 +99,7 @@ function connect(testContext, name, options = {}) {
         document.destroy();
     };
     testContext.after(close);
-    return { provider, document, canvas, close };
+    return { provider, document, canvas, close, saveStates };
 }
 
 async function eventually(condition, message) {
@@ -65,6 +116,165 @@ function node(id = randomUUID()) {
         data: { label: '', shape: 'rectangle', color: 'neutral' },
     };
 }
+
+test('autosave debounces merged edits, serializes writes, and acknowledges the latest revision', { timeout: 12000 }, async (t) => {
+    const name = 'project:601';
+    const firstWrite = Promise.withResolvers();
+    const secondWrite = Promise.withResolvers();
+    onWrite.set(name, (attempt) => attempt === 1 ? firstWrite.promise : secondWrite.promise);
+    t.after(() => {
+        firstWrite.resolve(204);
+        secondWrite.resolve(204);
+        onWrite.delete(name);
+    });
+    const owner = connect(t, name);
+    const member = connect(t, name, { token: credential(name, { memberId: '2' }) });
+    await eventually(() => [owner, member].every(({ provider, saveStates }) => provider.synced && saveStates.at(-1)?.state === 'saved'), 'both clients receive the clean room status');
+    const source = node();
+    const target = node();
+    owner.canvas.addNode(source);
+    member.canvas.addNode(target);
+    await eventually(() => member.canvas.snapshot().nodes.length === 2 && owner.saveStates.at(-1)?.state === 'saving', 'edits merge and mark the room dirty');
+    assert.equal(writes.has(name), false);
+    await eventually(() => writes.get(name)?.length === 1, 'the debounce starts one write');
+
+    member.canvas.setNodeLabel(target.id, 'Newest edit');
+    await eventually(() => owner.canvas.snapshot().nodes.some(({ data }) => data.label === 'Newest edit'), 'the second edit arrives during the write');
+    await delay(110);
+    assert.equal(writes.get(name).length, 1);
+
+    firstWrite.resolve(204);
+    await eventually(() => writes.get(name)?.length === 2, 'a newer revision follows the first write');
+    assert.equal(owner.saveStates.at(-1).state, 'saving');
+    assert.equal(member.saveStates.at(-1).state, 'saving');
+
+    secondWrite.resolve(204);
+    await eventually(() => [owner, member].every(({ saveStates }) => saveStates.at(-1)?.state === 'saved'), 'both clients receive the final acknowledgement');
+    assert.equal(owner.saveStates.at(-1).revision, 3);
+    member.provider.sendStateless('canvas-save-status:17');
+    await eventually(() => member.saveStates.at(-1)?.request === 17, 'a status request receives the latest room revision');
+    assert.equal(member.saveStates.at(-1).revision, 3);
+    assert.equal(owner.saveStates.at(-1).request, undefined);
+
+    member.provider.setAwarenessField('cursor', { x: 20, y: 30 });
+    await eventually(() => owner.provider.awareness.getStates().get(member.document.clientID)?.cursor?.x === 20, 'presence still syncs');
+    await delay(110);
+    assert.equal(writes.get(name).length, 2);
+});
+
+test('autosave starts a write by the maximum debounce while edits continue', { timeout: 12000 }, async (t) => {
+    const name = 'project:602';
+    const owner = connect(t, name);
+    await eventually(() => owner.provider.synced, 'the client syncs');
+    const savedNode = node();
+    owner.canvas.addNode(savedNode);
+
+    for (let index = 0; index < 14; index += 1) {
+        owner.canvas.setNodeLabel(savedNode.id, `Edit ${index}`);
+        await delay(25);
+    }
+
+    assert.ok(writes.get(name)?.length >= 1, 'continuous edits do not postpone the first write indefinitely');
+    await eventually(() => owner.saveStates.at(-1)?.state === 'saved' && owner.saveStates.at(-1)?.revision === 15, 'the final edit is eventually saved');
+});
+
+test('a failed write keeps its document alive for retry after the last client leaves', { timeout: 12000 }, async (t) => {
+    const name = 'project:603';
+    onWrite.set(name, (attempt) => attempt === 1 ? 503 : 204);
+    t.after(() => onWrite.delete(name));
+    const owner = connect(t, name);
+    await eventually(() => owner.provider.synced, 'the client syncs');
+    const savedNode = node();
+    owner.canvas.addNode(savedNode);
+    await eventually(() => owner.saveStates.some(({ state }) => state === 'failed'), 'the storage error reaches the client');
+    assert.equal(snapshots.has(name), false);
+
+    owner.canvas.setNodeLabel(savedNode.id, 'Edit during backoff');
+    await eventually(() => !owner.provider.hasUnsyncedChanges, 'the server receives the edit during backoff');
+    owner.close();
+    await eventually(() => snapshots.has(name) && !server.hocuspocus.documents.has(name), 'the retry flushes before eviction');
+    assert.equal(writes.get(name).length, 2);
+
+    const newcomer = connect(t, name);
+    await eventually(() => newcomer.provider.synced && newcomer.saveStates.at(-1)?.state === 'saved', 'a fresh client receives the restored status');
+    assert.equal(newcomer.canvas.snapshot().nodes[0].data.label, 'Edit during backoff');
+});
+
+test('shutdown flushes starter graph edits and a restart restores deletions for fresh and reconnecting clients', { timeout: 15000 }, async (t) => {
+    const name = 'project:604';
+    const active = makeCollaboration({ debounce: 2000 });
+    await active.listen();
+    t.after(() => active.destroy());
+    const port = active.address.port;
+    const roomUrl = `ws://127.0.0.1:${port}`;
+    const owner = connect(t, name, { url: roomUrl });
+    const member = connect(t, name, { url: roomUrl, token: credential(name, { memberId: '2' }) });
+    await eventually(() => owner.provider.synced && member.provider.synced, 'both clients sync');
+
+    const template = materializeTemplateGraph(CANVAS_TEMPLATES[0]);
+    assert.ok(owner.canvas.initializeGraph(template));
+    await eventually(() => member.canvas.snapshot().edges.length === template.edges.length, 'the collaborator has the initial template');
+    const { websocketProvider } = member.provider.configuration;
+    websocketProvider.disconnect();
+    await eventually(() => !member.provider.synced, 'the collaborator retains an offline copy');
+
+    const removed = template.nodes[0];
+    const kept = template.nodes.at(-1);
+    owner.canvas.remove(new Set([removed.id]), new Set());
+    owner.canvas.setNodeLabel(kept.id, 'Survives restart');
+    owner.canvas.setNodeColor(kept.id, 'teal');
+    const expected = owner.canvas.snapshot();
+    await eventually(() => !owner.provider.hasUnsyncedChanges, 'the service merges all edits');
+    assert.equal(writes.has(name), false);
+    await active.destroy();
+    owner.close();
+    assert.equal(writes.get(name)?.length, 1);
+
+    const restarted = makeCollaboration({ port });
+    await restarted.listen();
+    t.after(() => restarted.destroy());
+    const fresh = connect(t, name, { url: roomUrl });
+    const isolated = connect(t, 'project:605', { url: roomUrl });
+    await eventually(() => fresh.provider.synced && isolated.provider.synced, 'fresh clients sync after restart');
+    assert.deepEqual(fresh.canvas.snapshot(), expected);
+    assert.deepEqual(isolated.canvas.snapshot(), { nodes: [], edges: [] });
+    await websocketProvider.connect();
+    await eventually(() => member.provider.synced && !member.provider.hasUnsyncedChanges, 'the offline client merges its history');
+    assert.deepEqual(member.canvas.snapshot(), expected);
+    assert.deepEqual(fresh.canvas.snapshot(), expected);
+
+    fresh.canvas.remove(new Set(expected.nodes.map(({ id }) => id)), new Set());
+    await eventually(() => writes.get(name)?.length === 2 && fresh.saveStates.at(-1)?.state === 'saved', 'deleting the last graph content is durably saved');
+    fresh.close();
+    member.close();
+    await eventually(() => !restarted.hocuspocus.documents.has(name), 'the empty room unloads');
+    const empty = connect(t, name, { url: roomUrl });
+    await eventually(() => empty.provider.synced, 'the saved empty graph loads');
+    assert.deepEqual(empty.canvas.snapshot(), { nodes: [], edges: [] });
+    empty.close();
+    isolated.close();
+});
+
+test('an invalid restore is retryable and cannot overwrite the stored snapshot', { timeout: 12000 }, async (t) => {
+    const name = 'project:606';
+    const invalid = { version: 1, update: '////' };
+    snapshots.set(name, invalid);
+    let reason;
+    const failed = connect(t, name, { onAuthenticationFailed: (failure) => { reason = failure.reason; } });
+    await eventually(() => reason, 'the client receives the restore error');
+    assert.equal(reason, 'canvas-restore-failed');
+    assert.equal(failed.provider.synced, false);
+    assert.equal(server.hocuspocus.documents.has(name), false);
+    failed.close();
+    assert.deepEqual(snapshots.get(name), invalid);
+    assert.equal(writes.has(name), false);
+
+    snapshots.set(name, { version: 1, update: 'AAA=' });
+    const retried = connect(t, name);
+    await eventually(() => retried.provider.synced, 'a retry loads the repaired object');
+    assert.deepEqual(retried.canvas.snapshot(), { nodes: [], edges: [] });
+    assert.equal(writes.has(name), false);
+});
 
 test('the WebSocket denies expired, wrong-room, and incorrectly signed credentials', { timeout: 10000 }, async (t) => {
     const room = 'project:123';

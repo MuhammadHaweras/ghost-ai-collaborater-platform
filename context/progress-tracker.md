@@ -8,7 +8,7 @@ Update this file whenever the current phase, active feature, or implementation s
 
 ## Current Goal
 
-- Finish browser verification for project creation with [starter templates](feature-specs/18-starter-templates.md) and canvas undo and redo.
+- Verify canvas autosave against the configured private R2 bucket and finish the remaining editor browser checks.
 
 ## Completed
 
@@ -36,17 +36,19 @@ Update this file whenever the current phase, active feature, or implementation s
 - Implemented Features 10–16 with React Flow workspaces, signed project room access, live cursors, and synchronized shapes, node labels, geometry, edge labels, and node colors.
 - Implemented Feature 18 in the Create Project dialog. Blank canvas is the default. Users can preview Microservices, CI/CD Pipeline, or Event-Driven System before creating a project. The selected template initializes the new project's empty canvas after room sync using fresh IDs in one shared Yjs transaction.
 - Added Undo and Redo next to the canvas zoom controls. Ctrl+Z undoes an edit, and Ctrl+Y or Ctrl+Shift+Z redoes it. Text fields keep their native editing shortcuts. Node label typing is grouped by editing session.
+- Implemented Feature 20. The AI Workspace panel provides a local chat preview with editable starter prompts and a Specs tab with an example and disabled generation and download actions. Each project keeps its own panel state for the duration of the open workspace.
+- Implemented Feature 21. Hocuspocus saves versioned Yjs snapshots through service-authenticated Laravel endpoints and restores them before first sync. The canvas reports pending, saved, and failed writes alongside the room connection indicator.
 
 ## In Progress
 
-- Interactive browser checks are pending. The browser connection was unavailable and Windows Computer Use could not verify the Chrome window's URL.
+- The target R2 bucket still needs a live read and write check. The local environment has no bucket credentials.
 - Verify blank and template-based project creation at desktop and narrow widths, including previews, cancellation, validation recovery, and initialization after reconnecting.
 - Verify the Undo and Redo toolbar buttons and keyboard shortcuts, including focus in a canvas label field.
 
 ## Next Up
 
 - Check workspace clipboard behavior, node and edge gestures, and layout when an isolated browser session is available.
-- Persist canvas snapshots for recovery after a collaboration service restart.
+- Connect the AI Architect composer to queued design generation.
 
 ## Open Questions
 
@@ -56,6 +58,7 @@ Update this file whenever the current phase, active feature, or implementation s
 
 - Inertia pages share UI primitives through `@/components/ui`. Backend feature routes and domain logic stay in their owning `internachi/modular` packages.
 - Canvas history is local to the open workspace and tracks the user's edits. Undo and redo synchronize the resulting graph changes through the shared room.
+- The initial deployment uses one Hocuspocus writer per project. Laravel saves the full Yjs update under the stable private object key `canvas/{projectId}.json` and records it in `projects.canvas_json_path` on the first successful write.
 
 ## Session Notes
 
@@ -78,4 +81,7 @@ Update this file whenever the current phase, active feature, or implementation s
 - Features 09–16 passed PHPUnit (78 tests, 619 assertions), Pint, TypeScript checking, the production build, and three WebSocket integration tests. A live Laravel and Hocuspocus run verified signed email verification, room credential issuance, two-client synchronization, and access denial after revocation. Docker Compose configuration validated. The Docker daemon was unavailable for the image build.
 - Feature 18 passed the project controller suite (37 tests, 238 assertions), TypeScript checking, the production build, and all five collaboration tests. The collaboration tests verify fresh node and edge IDs, preserved graph data, one initialization projection per client, editing after initialization, and room isolation.
 - Canvas undo and redo passed TypeScript checking, the production build, and seven collaboration tests. Tests cover grouped label edits, separate move and resize steps, redo availability, remote edit preservation, and restoring a node with its connections.
-- Local collaboration uses `COLLABORATION_SECRET` in `.env` and `docker compose up --build collaboration`. `npm run collaboration` runs the service on the host when developing without Docker.
+- Features 20 and 21 passed PHPUnit (88 tests, 684 assertions), Pint, TypeScript checking, the production build, and 12 collaboration tests. The collaboration suite covers ordered autosave, debounce and maximum wait, retries after disconnect, graceful shutdown, restart recovery, and deletion history for reconnecting clients. Laravel tests verified the S3 request format with a simulated R2 endpoint.
+- Desktop and narrow Chrome checks verified the AI Workspace overlay, focus return, reduced motion, keyboard tabs, starter prompts, draft and tab retention, chat scrolling, the composition guard, disabled spec actions, and composer placement in a simulated keyboard viewport. Switching projects reset the panel state, and the project picker omitted the AI toggle.
+- Chrome, Laravel, and Hocuspocus verified starter template saves and canvas edits in an isolated SQLite database with private local storage. The browser recovered the canvas after a service restart and a missing-object retry. It also showed **Save failed** while the room stayed live and returned to **Saved** after storage recovered.
+- Local collaboration uses `COLLABORATION_SECRET` and a separate `COLLABORATION_SNAPSHOT_SECRET` in `.env`. Run `npm run collaboration` on the host with `COLLABORATION_LARAVEL_URL`, or use `docker compose up --build collaboration` with `COLLABORATION_DOCKER_LARAVEL_URL` pointing to Laravel from the container. Configure the private R2 bucket with `AWS_ENDPOINT`, `AWS_BUCKET`, its credentials, and region `auto`. For local filesystem testing, set `COLLABORATION_SNAPSHOT_DISK=local` in Laravel.

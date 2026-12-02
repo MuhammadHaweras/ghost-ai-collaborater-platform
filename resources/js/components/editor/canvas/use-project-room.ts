@@ -5,7 +5,14 @@ import { projectRequest } from '@/lib/project-request';
 import { isCanvasPosition, type CanvasGraph, type CanvasPosition } from '@/types/canvas';
 import { CanvasDocument, type CanvasHistory } from './canvas-document';
 
-export type RoomStatus = 'connecting' | 'synced' | 'disconnected' | 'access-denied';
+export type RoomStatus = 'connecting' | 'synced' | 'disconnected' | 'access-denied' | 'load-failed';
+export type CanvasSaveStatus = 'saving' | 'saved' | 'failed';
+
+interface SaveStatusMessage {
+    revision: number;
+    state: CanvasSaveStatus;
+    request?: number;
+}
 
 interface RoomCredential {
     document: string;
@@ -22,6 +29,25 @@ interface RoomCursor {
 
 const emptyGraph: CanvasGraph = { nodes: [], edges: [] };
 class AccessDenied extends Error {}
+
+function readSaveStatus(payload: string): SaveStatusMessage | null {
+    try {
+        const value: unknown = JSON.parse(payload);
+        if (typeof value === 'object' && value !== null
+            && 'type' in value && value.type === 'canvas-save-status'
+            && 'state' in value && (value.state === 'saving' || value.state === 'saved' || value.state === 'failed')
+            && 'revision' in value && typeof value.revision === 'number' && Number.isSafeInteger(value.revision)) {
+            return {
+                revision: value.revision,
+                state: value.state,
+                request: 'request' in value && typeof value.request === 'number' ? value.request : undefined,
+            };
+        }
+    } catch {
+        // The room protocol may carry other stateless messages.
+    }
+    return null;
+}
 
 async function requestCredential(url: string, signal: AbortSignal): Promise<RoomCredential> {
     const response = await projectRequest(url, { method: 'POST', signal });
@@ -55,6 +81,7 @@ function readCursors(provider: HocuspocusProvider): RoomCursor[] {
 
 export function useProjectRoom(tokenUrl: string, memberId: string, memberName: string) {
     const [status, setStatus] = useState<RoomStatus>('connecting');
+    const [saveStatus, setSaveStatus] = useState<CanvasSaveStatus>('saving');
     const [document, setDocument] = useState<CanvasDocument | null>(null);
     const [graph, setGraph] = useState<CanvasGraph>(emptyGraph);
     const [history, setHistory] = useState<CanvasHistory>({ canUndo: false, canRedo: false });
@@ -75,6 +102,9 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
         let starting = false;
         let authFailure: RoomStatus | null = null;
         let hasConnected = false;
+        let confirmedSaveStatus: SaveStatusMessage | null = null;
+        let awaitingSaveStatus = true;
+        let saveStatusRequest = 0;
 
         syncedDocumentRef.current = () => !lifetime.signal.aborted && !authFailure
             && provider?.synced && provider.isAuthenticated
@@ -83,6 +113,29 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
         setDocument(canvas);
         setGraph(emptyGraph);
         setCursors([]);
+        setSaveStatus('saving');
+
+        function updateSaveStatus() {
+            if (lifetime.signal.aborted) return;
+            const serverState = confirmedSaveStatus?.state;
+            setSaveStatus(serverState === 'failed' ? 'failed'
+                : !awaitingSaveStatus && !provider?.hasUnsyncedChanges && serverState === 'saved' ? 'saved' : 'saving');
+        }
+
+        function requestSaveStatus() {
+            if (lifetime.signal.aborted || authFailure || !provider?.synced || !provider.isAuthenticated) return;
+            awaitingSaveStatus = true;
+            provider.sendStateless(`canvas-save-status:${++saveStatusRequest}`);
+            updateSaveStatus();
+        }
+
+        function observeRemoteUpdate(_update: Uint8Array, origin: unknown) {
+            if (origin === provider && confirmedSaveStatus?.state === 'saved' && !awaitingSaveStatus) {
+                requestSaveStatus();
+            }
+        }
+
+        doc.on('update', observeRemoteUpdate);
 
         function fail(error: unknown) {
             if (lifetime.signal.aborted) return;
@@ -124,9 +177,16 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
                             throw error;
                         }
                     },
+                    onOpen: () => {
+                        confirmedSaveStatus = null;
+                        awaitingSaveStatus = true;
+                        updateSaveStatus();
+                    },
                     onStatus: ({ status: socketStatus }) => {
                         if (lifetime.signal.aborted || authFailure) return;
                         if (socketStatus === 'disconnected') {
+                            awaitingSaveStatus = true;
+                            updateSaveStatus();
                             setStatus('disconnected');
                             setCursors([]);
                         } else if (socketStatus === 'connecting' && !hasConnected) {
@@ -137,11 +197,30 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
                         if (!state || lifetime.signal.aborted || authFailure) return;
                         hasConnected = true;
                         setStatus('synced');
+                        requestSaveStatus();
                     },
-                    onAuthenticationFailed: () => {
+                    onUnsyncedChanges: ({ number }) => {
+                        if (number > 0) {
+                            awaitingSaveStatus = true;
+                            updateSaveStatus();
+                        } else {
+                            // Ask after the sync acknowledgement so an earlier save cannot clear a newer edit.
+                            requestSaveStatus();
+                        }
+                    },
+                    onStateless: ({ payload }) => {
+                        const message = readSaveStatus(payload);
+                        if (!message || lifetime.signal.aborted || authFailure
+                            || (message.request !== undefined && message.request !== saveStatusRequest)) return;
+                        if (message.request !== undefined) awaitingSaveStatus = false;
+                        if (message.revision >= (confirmedSaveStatus?.revision ?? 0)) confirmedSaveStatus = message;
+                        updateSaveStatus();
+                    },
+                    onAuthenticationFailed: ({ reason }) => {
                         if (lifetime.signal.aborted) return;
-                        authFailure ??= 'access-denied';
+                        authFailure ??= reason === 'canvas-restore-failed' ? 'load-failed' : 'access-denied';
                         setStatus(authFailure);
+                        if (authFailure === 'load-failed') setSaveStatus('failed');
                         setCursors([]);
                         provider?.configuration.websocketProvider.disconnect();
                     },
@@ -169,6 +248,7 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
             syncedDocumentRef.current = null;
             unsubscribe();
             unsubscribeHistory();
+            doc.off('update', observeRemoteUpdate);
             if (refreshCursors) provider?.awareness?.off('change', refreshCursors);
             provider?.awareness?.setLocalState(null);
             provider?.destroy();
@@ -183,7 +263,7 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
     const getSyncedDocument = useCallback(() => syncedDocumentRef.current?.() ?? null, []);
 
     return {
-        status, document, graph, history, cursors, publishCursor,
+        status, saveStatus, document, graph, history, cursors, publishCursor,
         retry: () => retryRef.current?.(),
         getSyncedDocument,
     };

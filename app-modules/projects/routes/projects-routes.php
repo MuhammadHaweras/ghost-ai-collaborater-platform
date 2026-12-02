@@ -1,10 +1,20 @@
 <?php
 
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
+use Modules\Projects\Http\Controllers\ProjectCanvasSnapshotController;
 use Modules\Projects\Http\Controllers\ProjectCollaboratorController;
 use Modules\Projects\Http\Controllers\ProjectController;
 use Modules\Projects\Http\Controllers\ProjectRoomTokenController;
+use Modules\Projects\Http\Middleware\AuthenticateCollaborationService;
 use Modules\Projects\Models\Project;
+
+Route::middleware([AuthenticateCollaborationService::class, SubstituteBindings::class])
+    ->prefix('internal/projects/{project}/canvas-snapshot')->where(['project' => '[1-9][0-9]*'])
+    ->name('projects.canvas-snapshot.')->group(function (): void {
+        Route::get('/', [ProjectCanvasSnapshotController::class, 'show'])->name('show');
+        Route::put('/', [ProjectCanvasSnapshotController::class, 'update'])->name('update');
+    });
 
 Route::middleware(['web', 'auth'])->prefix('projects')->name('projects.')->group(function (): void {
     Route::get('/', [ProjectController::class, 'index'])->name('index')->can('viewAny', Project::class);

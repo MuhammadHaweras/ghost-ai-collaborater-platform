@@ -14,7 +14,7 @@ import { ConnectionEdge } from './connection-edge';
 import { ShapeNode } from './shape-node';
 import { ShapePanel, isShapeDrag, shapeFromDrop } from './shape-panel';
 import { ShapeSilhouette } from './shape-silhouette';
-import { useProjectRoom, type RoomStatus } from './use-project-room';
+import { useProjectRoom, type CanvasSaveStatus, type RoomStatus } from './use-project-room';
 
 const nodeTypes = { shape: ShapeNode };
 const edgeTypes = { connection: ConnectionEdge };
@@ -24,6 +24,12 @@ const statusText: Record<RoomStatus, string> = {
     synced: 'Live',
     disconnected: 'Disconnected',
     'access-denied': 'Room access denied',
+    'load-failed': 'Canvas could not load',
+};
+const saveStatusText: Record<CanvasSaveStatus, string> = {
+    saving: 'Saving…',
+    saved: 'Saved',
+    failed: 'Save failed',
 };
 
 interface LocalNode {
@@ -52,7 +58,7 @@ export default function ProjectCanvas(props: ProjectCanvasProps) {
 }
 
 function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplate, onStarterHandled }: ProjectCanvasProps) {
-    const { document, graph, history, status, cursors, publishCursor, retry, getSyncedDocument } = useProjectRoom(tokenUrl, memberId, memberName);
+    const { document, graph, history, status, saveStatus, cursors, publishCursor, retry, getSyncedDocument } = useProjectRoom(tokenUrl, memberId, memberName);
     const { screenToFlowPosition, fitView, getZoom, viewportInitialized } = useReactFlow<FlowNode, FlowEdge>();
     const [localNodes, setLocalNodes] = useState(() => new Map<string, LocalNode>());
     const [selectedEdges, setSelectedEdges] = useState(() => new Set<string>());
@@ -324,13 +330,19 @@ function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplate, onStarte
                     </ViewportPortal>
                 </ReactFlow>
             </CanvasInteractionsContext.Provider>
-            <div className="absolute top-3 right-3 z-[6] flex items-center gap-2 rounded-full border border-surface-border bg-surface px-3 py-1.5 text-xs shadow-sm">
+            <div className="absolute top-3 right-3 z-[6] flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-surface-border bg-surface px-3 py-1.5 text-xs shadow-sm">
                 <span role="status" className="flex items-center gap-1.5 text-copy-secondary">
                     <span aria-hidden="true" className={`size-1.5 rounded-full ${status === 'synced' ? 'bg-success' : status === 'access-denied' ? 'bg-error' : 'bg-warning'}`} />
                     {statusText[status]}
                     {starterTemplate && status !== 'access-denied' && <span>· {starterTemplate.name} pending</span>}
                 </span>
-                {(status === 'disconnected' || status === 'access-denied') && <Button type="button" variant="ghost" size="xs" className="h-5 px-1.5" onClick={retry}>Retry</Button>}
+                {status !== 'access-denied' && status !== 'load-failed' && (
+                    <span role="status" className={saveStatus === 'failed' ? 'text-error' : 'text-copy-muted'}>
+                        {saveStatusText[saveStatus]}
+                    </span>
+                )}
+                {(status === 'disconnected' || status === 'access-denied' || status === 'load-failed')
+                    && <Button type="button" variant="ghost" size="xs" className="h-5 px-1.5" onClick={retry}>Retry</Button>}
             </div>
             <ShapePanel enabled={canEdit} dragImage={dragImage} onDragShape={previewShape} onDragShapeEnd={clearDrag} />
             <canvas ref={dragImage} width={1} height={1} aria-hidden="true" className="pointer-events-none fixed top-0 left-0" />
