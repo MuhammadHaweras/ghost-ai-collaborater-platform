@@ -14,6 +14,7 @@ const aliases = registerHooks({
     },
 });
 const { CanvasDocument } = await import('../../../resources/js/components/editor/canvas/canvas-document.ts');
+const { CANVAS_TEMPLATES, materializeTemplateGraph } = await import('../../../resources/js/components/editor/starter-templates.ts');
 aliases.deregister();
 
 const secret = 'test-only-collaboration-secret-at-least-32-bytes';
@@ -163,4 +164,65 @@ test('reconnect gets a fresh credential and reloads the room after its last clie
     const newcomer = connect(t, room);
     await eventually(() => newcomer.provider.synced && newcomer.canvas.snapshot().nodes.length === 1, 'the empty client receives the previously saved graph');
     assert.equal(newcomer.canvas.snapshot().nodes[0].data.label, 'Kept across reconnect');
+});
+
+test('each starter template creates fresh graph IDs and preserves its node and edge data', () => {
+    for (const template of CANVAS_TEMPLATES) {
+        const first = materializeTemplateGraph(template);
+        const second = materializeTemplateGraph(template);
+        const localIds = new Set([...template.graph.nodes, ...template.graph.edges].map(({ id }) => id));
+        const importedIds = [...first.nodes, ...first.edges, ...second.nodes, ...second.edges].map(({ id }) => id);
+
+        assert.equal(new Set(importedIds).size, importedIds.length);
+        assert.ok(importedIds.every((id) => !localIds.has(id)));
+        for (const [index, node] of template.graph.nodes.entries()) {
+            assert.deepEqual(first.nodes[index], { ...node, id: first.nodes[index].id });
+            assert.notEqual(first.nodes[index].position, node.position);
+            assert.notEqual(first.nodes[index].data, node.data);
+        }
+        for (const [index, edge] of template.graph.edges.entries()) {
+            const source = template.graph.nodes.findIndex(({ id }) => id === edge.source);
+            const target = template.graph.nodes.findIndex(({ id }) => id === edge.target);
+            assert.deepEqual(first.edges[index], { ...edge, id: first.edges[index].id, source: first.nodes[source].id, target: first.nodes[target].id });
+            assert.notEqual(first.edges[index].data, edge.data);
+        }
+    }
+});
+
+test('starter imports replace the live graph as one update and stay inside their room', { timeout: 12000 }, async (t) => {
+    const owner = connect(t, 'project:401');
+    const member = connect(t, 'project:401', { token: credential('project:401', { memberId: '2' }) });
+    const otherRoom = connect(t, 'project:402');
+    await eventually(() => [owner, member, otherRoom].every(({ provider }) => provider.synced), 'all clients sync');
+
+    const template = CANVAS_TEMPLATES.find(({ id }) => id === 'microservices');
+    const initial = materializeTemplateGraph(template);
+    assert.equal(owner.canvas.hasContent, false);
+    owner.canvas.replaceGraph(initial);
+    await eventually(() => member.canvas.snapshot().edges.some(({ id }) => id === initial.edges[0].id), 'member receives the first import');
+    assert.deepEqual(member.canvas.snapshot(), initial);
+
+    const extraNode = node();
+    member.canvas.addNode(extraNode);
+    await eventually(() => owner.canvas.snapshot().nodes.some(({ id }) => id === extraNode.id), 'another member can edit the imported graph');
+    assert.equal(owner.canvas.hasContent, true);
+
+    const ownerUpdates = [];
+    const memberUpdates = [];
+    const unsubscribeOwner = owner.canvas.subscribe((graph) => ownerUpdates.push(graph));
+    const unsubscribeMember = member.canvas.subscribe((graph) => memberUpdates.push(graph));
+    const replacement = materializeTemplateGraph(template);
+    owner.canvas.replaceGraph(replacement);
+    await eventually(() => member.canvas.snapshot().edges.some(({ id }) => id === replacement.edges[0].id), 'member receives the replacement');
+    unsubscribeOwner();
+    unsubscribeMember();
+
+    assert.deepEqual(ownerUpdates, [replacement]);
+    assert.deepEqual(memberUpdates, [replacement]);
+    assert.deepEqual(otherRoom.canvas.snapshot(), { nodes: [], edges: [] });
+
+    member.canvas.setNodeLabel(replacement.nodes[0].id, 'Edited client');
+    member.canvas.setEdgeLabel(replacement.edges[0].id, 'Edited connection');
+    await eventually(() => owner.canvas.snapshot().nodes[0].data.label === 'Edited client'
+        && owner.canvas.snapshot().edges[0].data.label === 'Edited connection', 'imported nodes and edges can be edited collaboratively');
 });

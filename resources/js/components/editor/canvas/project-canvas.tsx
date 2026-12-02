@@ -8,6 +8,8 @@ import { MousePointer2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_NODE_COLOR, NODE_COLORS, NODE_SHAPES, isNodeHandle, type CanvasPosition, type NodeShape } from '@/types/canvas';
+import { StarterTemplatesDialog, type StarterTemplatesDialogControls } from '../starter-templates-dialog';
+import { materializeTemplateGraph, type CanvasTemplate } from '../starter-templates';
 import { CanvasInteractionsContext, type FlowEdge, type FlowNode } from './canvas-interactions';
 import { ConnectionEdge } from './connection-edge';
 import { ShapeNode } from './shape-node';
@@ -42,15 +44,16 @@ interface ProjectCanvasProps {
     tokenUrl: string;
     memberId: string;
     memberName: string;
+    starterTemplates: StarterTemplatesDialogControls;
 }
 
 export default function ProjectCanvas(props: ProjectCanvasProps) {
     return <ReactFlowProvider><ProjectFlow {...props} /></ReactFlowProvider>;
 }
 
-function ProjectFlow({ tokenUrl, memberId, memberName }: ProjectCanvasProps) {
-    const { document, graph, status, cursors, publishCursor, retry } = useProjectRoom(tokenUrl, memberId, memberName);
-    const { screenToFlowPosition, fitView, getZoom } = useReactFlow<FlowNode, FlowEdge>();
+function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplates }: ProjectCanvasProps) {
+    const { document, graph, status, cursors, publishCursor, retry, getSyncedDocument } = useProjectRoom(tokenUrl, memberId, memberName);
+    const { screenToFlowPosition, fitView, getZoom, viewportInitialized } = useReactFlow<FlowNode, FlowEdge>();
     const [localNodes, setLocalNodes] = useState(() => new Map<string, LocalNode>());
     const [selectedEdges, setSelectedEdges] = useState(() => new Set<string>());
     const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
@@ -59,6 +62,7 @@ function ProjectFlow({ tokenUrl, memberId, memberName }: ProjectCanvasProps) {
     const cursorFrame = useRef<number | null>(null);
     const cursorPosition = useRef<CanvasPosition | null>(null);
     const hasFit = useRef(false);
+    const importedNodes = useRef<{ id: string }[] | null>(null);
     const canEdit = status === 'synced' && document !== null;
 
     const nodes = useMemo<FlowNode[]>(() => graph.nodes.map((node) => {
@@ -91,13 +95,17 @@ function ProjectFlow({ tokenUrl, memberId, memberName }: ProjectCanvasProps) {
     }), [canEdit, document]);
 
     useEffect(() => {
-        if (status !== 'synced' || hasFit.current) return;
+        const pendingImport = importedNodes.current;
+        if (!viewportInitialized || (!pendingImport && (status !== 'synced' || hasFit.current))) return;
         const frame = requestAnimationFrame(() => {
+            if (importedNodes.current !== pendingImport) return;
             hasFit.current = true;
-            if (nodes.length > 0) void fitView({ padding: 0.2 });
+            importedNodes.current = null;
+            if (pendingImport) void fitView({ nodes: pendingImport, padding: 0.2 });
+            else if (nodes.length > 0) void fitView({ padding: 0.2 });
         });
         return () => cancelAnimationFrame(frame);
-    }, [status, nodes.length, fitView]);
+    }, [status, nodes, fitView, viewportInitialized]);
 
     useEffect(() => () => {
         if (cursorFrame.current !== null) cancelAnimationFrame(cursorFrame.current);
@@ -109,6 +117,18 @@ function ProjectFlow({ tokenUrl, memberId, memberName }: ProjectCanvasProps) {
         setDragPreview(null);
         setLocalNodes((previous) => new Map([...previous].filter(([, local]) => local.selected).map(([id]) => [id, { selected: true }])));
     }, [canEdit]);
+
+    function importTemplate(template: CanvasTemplate, confirmed: boolean) {
+        if (!starterTemplates.isOpen || !canEdit || getSyncedDocument() !== document) return 'unavailable';
+        if (!confirmed && document.hasContent) return 'confirmation-required';
+
+        const imported = materializeTemplateGraph(template);
+        importedNodes.current = imported.nodes;
+        setLocalNodes(new Map());
+        setSelectedEdges(new Set());
+        document.replaceGraph(imported);
+        return 'imported';
+    }
 
     function changeNodes(changes: NodeChange<FlowNode>[]) {
         const relevant = changes.filter((change) => change.type === 'select' || (canEdit && (
@@ -217,7 +237,7 @@ function ProjectFlow({ tokenUrl, memberId, memberName }: ProjectCanvasProps) {
 
     const neutral = NODE_COLORS[DEFAULT_NODE_COLOR];
 
-    return (
+    const canvas = (
         <main
             aria-label="Editor canvas"
             className="project-canvas relative h-full w-full bg-base"
@@ -284,5 +304,12 @@ function ProjectFlow({ tokenUrl, memberId, memberName }: ProjectCanvasProps) {
                 </div>
             )}
         </main>
+    );
+
+    return (
+        <>
+            {canvas}
+            <StarterTemplatesDialog {...starterTemplates} status={status} canEdit={canEdit} onImport={importTemplate} />
+        </>
     );
 }

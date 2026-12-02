@@ -1,6 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
-import { Suspense, lazy, useId, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useId, useRef, useState } from 'react';
 import { EditorAiPanel } from '@/components/editor/editor-ai-panel';
 import { EditorNavbar } from '@/components/editor/editor-navbar';
 import { ProjectDialog } from '@/components/editor/project-dialog';
@@ -25,12 +25,18 @@ export default function Editor({ auth, projects, sharedProjects, activeProject, 
     const aiPanelId = useId();
     const toggleButtonRef = useRef<HTMLButtonElement>(null);
     const aiToggleRef = useRef<HTMLButtonElement>(null);
+    const templatesButtonRef = useRef<HTMLButtonElement>(null);
     const shareButtonRef = useRef<HTMLButtonElement>(null);
     const [sharingProjectId, setSharingProjectId] = useState<number | null>(null);
+    const [templatesProjectId, setTemplatesProjectId] = useState<number | null>(null);
     const isSidebarOpen = openPanel === 'projects';
     const isAiPanelOpen = activeProject !== null && openPanel === 'ai';
     const activeProjectId = activeProject?.id ?? null;
     const projectDialogs = useProjectDialogs(activeProjectId);
+
+    useEffect(() => {
+        setTemplatesProjectId((projectId) => projectId === activeProjectId ? projectId : null);
+    }, [activeProjectId]);
 
     function closeSidebar() {
         setOpenPanel(null);
@@ -59,12 +65,14 @@ export default function Editor({ auth, projects, sharedProjects, activeProject, 
                 sidebarId={sidebarId}
                 onToggleSidebar={() => setOpenPanel((panel) => panel === 'projects' ? null : 'projects')}
                 toggleButtonRef={toggleButtonRef}
-                workspace={activeProject ? {
+                workspace={activeProject && workspace ? {
                     name: activeProject.name,
                     aiPanelId,
                     isAiPanelOpen,
                     onToggleAiPanel: () => isAiPanelOpen ? closeAiPanel() : setOpenPanel('ai'),
                     aiToggleRef,
+                    templatesButtonRef,
+                    onOpenTemplates: () => setTemplatesProjectId(activeProject.id),
                     shareButtonRef,
                     onShare: () => setSharingProjectId(activeProject.id),
                 } : undefined}
@@ -90,7 +98,17 @@ export default function Editor({ auth, projects, sharedProjects, activeProject, 
                 />
                 {activeProject && workspace ? (
                     <Suspense fallback={<main aria-label="Editor canvas" className="h-full bg-base" aria-busy="true" />}>
-                        <ProjectCanvas key={activeProject.id} tokenUrl={workspace.roomTokenUrl} memberId={workspace.memberId} memberName={auth.user.name} />
+                        <ProjectCanvas
+                            key={activeProject.id}
+                            tokenUrl={workspace.roomTokenUrl}
+                            memberId={workspace.memberId}
+                            memberName={auth.user.name}
+                            starterTemplates={{
+                                isOpen: templatesProjectId === activeProject.id,
+                                onOpenChange: (open) => setTemplatesProjectId(open ? activeProject.id : null),
+                                triggerRef: templatesButtonRef,
+                            }}
+                        />
                     </Suspense>
                 ) : (
                     <main aria-label="Project picker" className="grid h-full place-items-center overflow-y-auto px-6 py-8 text-center">

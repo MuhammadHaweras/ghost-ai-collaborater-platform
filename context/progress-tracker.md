@@ -8,7 +8,7 @@ Update this file whenever the current phase, active feature, or implementation s
 
 ## Current Goal
 
-- Implement workspace sharing and the collaborative canvas across Features 09–16.
+- Finish interactive verification for [Feature 18](feature-specs/18-starter-templates.md) and prepare canvas snapshot persistence.
 
 ## Completed
 
@@ -34,19 +34,21 @@ Update this file whenever the current phase, active feature, or implementation s
 - Implemented the Feature 09 Share dialog and collaborator routes. Owners can grant and revoke access by email and copy the workspace URL. Collaborators can view the membership list. Feature tests cover role boundaries, invitation validation, and access revocation.
 - Added signed Fortify email verification for collaborator access. Unverified members retain access to their own projects and can request a verification link through Profile settings or the workspace recovery page.
 - Implemented Features 10–16 with React Flow workspaces, signed project room access, live cursors, and synchronized shapes, node labels, geometry, edge labels, and node colors.
+- Implemented Feature 18 with Microservices, CI/CD Pipeline, and Event-Driven System previews in the active workspace. The catalog enables imports after room sync and asks for confirmation before replacing a populated graph. Each import uses fresh IDs, applies one shared Yjs transaction, and fits the initiating client's viewport.
 
 ## In Progress
 
-- Interactive browser checks are pending. The browser host was unavailable for testing with an isolated session.
+- Interactive browser checks are pending. The browser connection was unavailable and Windows Computer Use could not verify the Chrome window's URL.
 
 ## Next Up
 
+- Check the starter gallery at desktop and narrow widths, keyboard focus, replacement cancellation, import while disconnected, and the initiating client's viewport fit.
 - Check clipboard and focus behavior, node and edge gestures, and workspace layout in a browser when an isolated session is available.
 - Persist canvas snapshots for recovery after a collaboration service restart.
 
 ## Open Questions
 
-- None for the collaborative canvas increment.
+- None for the starter template increment.
 
 ## Architecture Decisions
 
@@ -71,4 +73,5 @@ Update this file whenever the current phase, active feature, or implementation s
 - Chrome checks against the production bundle with fixture data verified the canvas bounds, AI keyboard controls and focus return, disabled Share button, owner and collaborator highlights, project dialogs, and recovery links at desktop and narrow widths.
 - Feature 09 and Laravel room credential issuance passed the full PHPUnit suite (76 tests, 574 assertions), Pint, TypeScript checking, and the production build. Live HTTP checks with separate sessions verified CSRF rejection, workspace access after an invitation, and 403 recovery after removal.
 - Features 09–16 passed PHPUnit (78 tests, 619 assertions), Pint, TypeScript checking, the production build, and three WebSocket integration tests. A live Laravel and Hocuspocus run verified signed email verification, room credential issuance, two-client synchronization, and access denial after revocation. Docker Compose configuration validated. The Docker daemon was unavailable for the image build.
+- Feature 18 passed TypeScript checking, the production build, and all five collaboration tests. The collaboration tests verify fresh node and edge IDs, preserved graph data, one replacement projection per client, editing after import, and room isolation.
 - Local collaboration uses `COLLABORATION_SECRET` in `.env` and `docker compose up --build collaboration`. `npm run collaboration` runs the service on the host when developing without Docker.

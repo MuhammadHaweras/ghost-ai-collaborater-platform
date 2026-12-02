@@ -71,6 +71,19 @@ export class CanvasDocument {
         return { nodes, edges };
     }
 
+    get hasContent(): boolean {
+        return this.nodes.size > 0 || this.edges.size > 0;
+    }
+
+    replaceGraph({ nodes, edges }: CanvasGraph) {
+        this.document.transact(() => {
+            this.edges.clear();
+            this.nodes.clear();
+            for (const node of nodes) this.addNode(node);
+            for (const edge of edges) this.addEdge(edge);
+        });
+    }
+
     addNode({ id, position, width, height, data }: CanvasNode) {
         this.document.transact(() => {
             this.nodes.set(id, new Y.Map<unknown>(Object.entries({ position, width, height, ...data })));
@@ -83,7 +96,7 @@ export class CanvasDocument {
             const edge = new Y.Map<unknown>(Object.entries({ source, target }));
             if (sourceHandle) edge.set('sourceHandle', sourceHandle);
             if (targetHandle) edge.set('targetHandle', targetHandle);
-            if (data.label) edge.set('label', data.label);
+            if (data.label !== undefined) edge.set('label', data.label);
             this.edges.set(id, edge);
         });
     }

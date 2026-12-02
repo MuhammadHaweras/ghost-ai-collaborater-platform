@@ -43,11 +43,9 @@
 
 ## Starter System Designs
 
-- Prebuilt templates are static canvas snapshots stored in the codebase.
-- An import applies the template to the active Yjs document.
-- Import can occur on canvas creation or from within the editor at any time.
-- Template data follows the same node/edge schema as user-created canvas content.
-- Templates do not require a separate database record; they are resolved by template ID at import time.
+- The starter catalog contains static graphs stored in the frontend codebase and identified by template ID. Each graph uses the same node and edge schema as user-created diagrams.
+- Project members import from the active editor workspace after the room syncs. A populated canvas requires confirmation because the import replaces the shared graph.
+- The editor generates fresh node and edge IDs and remaps edge endpoints. The canvas document applies the replacement in one Yjs transaction, and Hocuspocus synchronizes that update. React Flow fits the viewport for the client that initiated the import. [Starter canvas templates](feature-specs/18-starter-templates.md)
 
 ## AI Generation Model
 

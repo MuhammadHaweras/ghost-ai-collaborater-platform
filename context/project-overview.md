@@ -44,10 +44,9 @@ The target is a Laravel 13 modular monolith using `internachi/modular`, with a R
 
 ### Starter System Designs
 
-- A curated library of prebuilt system design templates.
-- Users can import a starter template into the canvas at any point during editing.
-- Templates are static canvas snapshots loaded directly into the active room.
-- Covers common patterns: monolith, microservices, event-driven, serverless, and more.
+- A curated library previews prebuilt system designs from the active project workspace. The initial catalog covers microservices, CI/CD pipelines, and event-driven systems.
+- Project members can import a template into a synced room. Importing into a populated canvas asks for confirmation before replacing the shared graph.
+- Source-controlled templates use the same graph schema as user-created designs. An import creates editable nodes and edges in the active room. [Starter canvas templates](feature-specs/18-starter-templates.md)
 
 ### AI Architecture Generation
 

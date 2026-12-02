@@ -60,6 +60,7 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
     const [cursors, setCursors] = useState<RoomCursor[]>([]);
     const providerRef = useRef<HocuspocusProvider | null>(null);
     const retryRef = useRef<(() => void) | null>(null);
+    const syncedDocumentRef = useRef<(() => CanvasDocument | null) | null>(null);
 
     useEffect(() => {
         const lifetime = new AbortController();
@@ -72,6 +73,10 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
         let starting = false;
         let authFailure: RoomStatus | null = null;
         let hasConnected = false;
+
+        syncedDocumentRef.current = () => !lifetime.signal.aborted && !authFailure
+            && provider?.synced && provider.isAuthenticated
+            && provider.configuration.websocketProvider.status === 'connected' ? canvas : null;
 
         setDocument(canvas);
         setGraph(emptyGraph);
@@ -159,6 +164,7 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
             lifetime.abort();
             retryRef.current = null;
             providerRef.current = null;
+            syncedDocumentRef.current = null;
             unsubscribe();
             if (refreshCursors) provider?.awareness?.off('change', refreshCursors);
             provider?.awareness?.setLocalState(null);
@@ -171,5 +177,9 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
         providerRef.current?.setAwarenessField('cursor', position);
     }, []);
 
-    return { status, document, graph, cursors, publishCursor, retry: () => retryRef.current?.() };
+    return {
+        status, document, graph, cursors, publishCursor,
+        retry: () => retryRef.current?.(),
+        getSyncedDocument: () => syncedDocumentRef.current?.() ?? null,
+    };
 }
