@@ -13,7 +13,7 @@ const positions: Record<NodeHandle, Position> = {
 const colors = Object.keys(NODE_COLORS).filter(isNodeColor);
 
 export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodeProps<FlowNode>) {
-    const { canEdit, changeNodeLabel, changeNodeColor, resizeNode } = useCanvasInteractions();
+    const { canEdit, changeNodeLabel, finishNodeLabelEdit, changeNodeColor, resizeNode } = useCanvasInteractions();
     const [isEditing, setIsEditing] = useState(false);
     const input = useRef<HTMLTextAreaElement>(null);
     const palette = NODE_COLORS[data.color];
@@ -28,6 +28,11 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
             field?.setSelectionRange(field.value.length, field.value.length);
         }
     }, [editing]);
+
+    function closeLabelEditor() {
+        finishNodeLabelEdit();
+        setIsEditing(false);
+    }
 
     return (
         <div className="canvas-shape group flex size-full items-center justify-center" style={{ color: palette.text }}>
@@ -52,14 +57,14 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
                         value={data.label}
                         className="nodrag nopan nowheel canvas-node-label block w-full resize-none rounded-md border border-current bg-transparent px-1 py-0.5 text-center text-sm leading-tight outline-none placeholder:opacity-65"
                         onChange={(event) => changeNodeLabel(id, event.target.value)}
-                        onBlur={() => setIsEditing(false)}
+                        onBlur={closeLabelEditor}
                         onPointerDown={(event) => event.stopPropagation()}
                         onDoubleClick={(event) => event.stopPropagation()}
                         onKeyDown={(event) => {
                             event.stopPropagation();
                             if (event.key === 'Escape') {
                                 event.preventDefault();
-                                setIsEditing(false);
+                                closeLabelEditor();
                             }
                         }}
                     />

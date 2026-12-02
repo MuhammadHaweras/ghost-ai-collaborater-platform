@@ -31,6 +31,14 @@
     border-bottom: 0;
 }
 
+.project-canvas .canvas-history-button svg {
+    fill: none;
+}
+
+.project-canvas .canvas-history-button:disabled svg {
+    opacity: 0.4;
+}
+
 .project-canvas .react-flow__minimap-svg {
     width: 8.5rem;
     height: 6.25rem;

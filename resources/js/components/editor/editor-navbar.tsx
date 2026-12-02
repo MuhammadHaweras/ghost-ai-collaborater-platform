@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { ChevronDown, LayoutTemplate, PanelLeftClose, PanelLeftOpen, Sparkles, UserRound } from 'lucide-react';
+import { ChevronDown, PanelLeftClose, PanelLeftOpen, Sparkles, UserRound } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import type { Ref } from 'react';
 import { Button } from '@/components/ui/button';
@@ -11,8 +11,6 @@ interface WorkspaceControls {
     isAiPanelOpen: boolean;
     onToggleAiPanel: () => void;
     aiToggleRef: Ref<HTMLButtonElement>;
-    templatesButtonRef: Ref<HTMLButtonElement>;
-    onOpenTemplates: () => void;
     shareButtonRef: Ref<HTMLButtonElement>;
     onShare: () => void;
 }
@@ -60,20 +58,6 @@ export function EditorNavbar({
             <div className="flex min-w-0 items-center gap-1">
                 {workspace && (
                     <>
-                        <Button
-                            ref={workspace.templatesButtonRef}
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="rounded-xl max-sm:size-8 max-sm:px-0"
-                            aria-label="Starter templates"
-                            aria-haspopup="dialog"
-                            title="Starter templates"
-                            onClick={workspace.onOpenTemplates}
-                        >
-                            <LayoutTemplate aria-hidden="true" />
-                            <span className="max-sm:hidden">Starter templates</span>
-                        </Button>
                         <Button
                             ref={workspace.aiToggleRef}
                             type="button"

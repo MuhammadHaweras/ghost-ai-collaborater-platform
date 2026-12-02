@@ -8,7 +8,7 @@ Update this file whenever the current phase, active feature, or implementation s
 
 ## Current Goal
 
-- Finish interactive verification for [Feature 18](feature-specs/18-starter-templates.md) and prepare canvas snapshot persistence.
+- Finish browser verification for project creation with [starter templates](feature-specs/18-starter-templates.md) and canvas undo and redo.
 
 ## Completed
 
@@ -34,25 +34,28 @@ Update this file whenever the current phase, active feature, or implementation s
 - Implemented the Feature 09 Share dialog and collaborator routes. Owners can grant and revoke access by email and copy the workspace URL. Collaborators can view the membership list. Feature tests cover role boundaries, invitation validation, and access revocation.
 - Added signed Fortify email verification for collaborator access. Unverified members retain access to their own projects and can request a verification link through Profile settings or the workspace recovery page.
 - Implemented Features 10–16 with React Flow workspaces, signed project room access, live cursors, and synchronized shapes, node labels, geometry, edge labels, and node colors.
-- Implemented Feature 18 with Microservices, CI/CD Pipeline, and Event-Driven System previews in the active workspace. The catalog enables imports after room sync and asks for confirmation before replacing a populated graph. Each import uses fresh IDs, applies one shared Yjs transaction, and fits the initiating client's viewport.
+- Implemented Feature 18 in the Create Project dialog. Blank canvas is the default. Users can preview Microservices, CI/CD Pipeline, or Event-Driven System before creating a project. The selected template initializes the new project's empty canvas after room sync using fresh IDs in one shared Yjs transaction.
+- Added Undo and Redo next to the canvas zoom controls. Ctrl+Z undoes an edit, and Ctrl+Y or Ctrl+Shift+Z redoes it. Text fields keep their native editing shortcuts. Node label typing is grouped by editing session.
 
 ## In Progress
 
 - Interactive browser checks are pending. The browser connection was unavailable and Windows Computer Use could not verify the Chrome window's URL.
+- Verify blank and template-based project creation at desktop and narrow widths, including previews, cancellation, validation recovery, and initialization after reconnecting.
+- Verify the Undo and Redo toolbar buttons and keyboard shortcuts, including focus in a canvas label field.
 
 ## Next Up
 
-- Check the starter gallery at desktop and narrow widths, keyboard focus, replacement cancellation, import while disconnected, and the initiating client's viewport fit.
-- Check clipboard and focus behavior, node and edge gestures, and workspace layout in a browser when an isolated session is available.
+- Check workspace clipboard behavior, node and edge gestures, and layout when an isolated browser session is available.
 - Persist canvas snapshots for recovery after a collaboration service restart.
 
 ## Open Questions
 
-- None for the starter template increment.
+- None.
 
 ## Architecture Decisions
 
 - Inertia pages share UI primitives through `@/components/ui`. Backend feature routes and domain logic stay in their owning `internachi/modular` packages.
+- Canvas history is local to the open workspace and tracks the user's edits. Undo and redo synchronize the resulting graph changes through the shared room.
 
 ## Session Notes
 
@@ -73,5 +76,6 @@ Update this file whenever the current phase, active feature, or implementation s
 - Chrome checks against the production bundle with fixture data verified the canvas bounds, AI keyboard controls and focus return, disabled Share button, owner and collaborator highlights, project dialogs, and recovery links at desktop and narrow widths.
 - Feature 09 and Laravel room credential issuance passed the full PHPUnit suite (76 tests, 574 assertions), Pint, TypeScript checking, and the production build. Live HTTP checks with separate sessions verified CSRF rejection, workspace access after an invitation, and 403 recovery after removal.
 - Features 09–16 passed PHPUnit (78 tests, 619 assertions), Pint, TypeScript checking, the production build, and three WebSocket integration tests. A live Laravel and Hocuspocus run verified signed email verification, room credential issuance, two-client synchronization, and access denial after revocation. Docker Compose configuration validated. The Docker daemon was unavailable for the image build.
-- Feature 18 passed TypeScript checking, the production build, and all five collaboration tests. The collaboration tests verify fresh node and edge IDs, preserved graph data, one replacement projection per client, editing after import, and room isolation.
+- Feature 18 passed the project controller suite (37 tests, 238 assertions), TypeScript checking, the production build, and all five collaboration tests. The collaboration tests verify fresh node and edge IDs, preserved graph data, one initialization projection per client, editing after initialization, and room isolation.
+- Canvas undo and redo passed TypeScript checking, the production build, and seven collaboration tests. Tests cover grouped label edits, separate move and resize steps, redo availability, remote edit preservation, and restoring a node with its connections.
 - Local collaboration uses `COLLABORATION_SECRET` in `.env` and `docker compose up --build collaboration`. `npm run collaboration` runs the service on the host when developing without Docker.

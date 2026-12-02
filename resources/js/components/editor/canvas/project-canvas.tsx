@@ -1,14 +1,13 @@
 import {
-    Background, BackgroundVariant, ConnectionLineType, ConnectionMode, Controls, MarkerType, MiniMap,
+    Background, BackgroundVariant, ConnectionLineType, ConnectionMode, ControlButton, Controls, MarkerType, MiniMap,
     ReactFlow, ReactFlowProvider, ViewportPortal, useReactFlow, type Connection, type EdgeChange, type NodeChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import '../../../../css/canvas.css';
-import { MousePointer2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
+import { MousePointer2, Redo2, Undo2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_NODE_COLOR, NODE_COLORS, NODE_SHAPES, isNodeHandle, type CanvasPosition, type NodeShape } from '@/types/canvas';
-import { StarterTemplatesDialog, type StarterTemplatesDialogControls } from '../starter-templates-dialog';
 import { materializeTemplateGraph, type CanvasTemplate } from '../starter-templates';
 import { CanvasInteractionsContext, type FlowEdge, type FlowNode } from './canvas-interactions';
 import { ConnectionEdge } from './connection-edge';
@@ -44,25 +43,26 @@ interface ProjectCanvasProps {
     tokenUrl: string;
     memberId: string;
     memberName: string;
-    starterTemplates: StarterTemplatesDialogControls;
+    starterTemplate: CanvasTemplate | null;
+    onStarterHandled: () => void;
 }
 
 export default function ProjectCanvas(props: ProjectCanvasProps) {
     return <ReactFlowProvider><ProjectFlow {...props} /></ReactFlowProvider>;
 }
 
-function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplates }: ProjectCanvasProps) {
-    const { document, graph, status, cursors, publishCursor, retry, getSyncedDocument } = useProjectRoom(tokenUrl, memberId, memberName);
+function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplate, onStarterHandled }: ProjectCanvasProps) {
+    const { document, graph, history, status, cursors, publishCursor, retry, getSyncedDocument } = useProjectRoom(tokenUrl, memberId, memberName);
     const { screenToFlowPosition, fitView, getZoom, viewportInitialized } = useReactFlow<FlowNode, FlowEdge>();
     const [localNodes, setLocalNodes] = useState(() => new Map<string, LocalNode>());
     const [selectedEdges, setSelectedEdges] = useState(() => new Set<string>());
     const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
+    const canvasRef = useRef<HTMLElement>(null);
     const dragImage = useRef<HTMLCanvasElement>(null);
     const dragShape = useRef<NodeShape | null>(null);
     const cursorFrame = useRef<number | null>(null);
     const cursorPosition = useRef<CanvasPosition | null>(null);
     const hasFit = useRef(false);
-    const importedNodes = useRef<{ id: string }[] | null>(null);
     const canEdit = status === 'synced' && document !== null;
 
     const nodes = useMemo<FlowNode[]>(() => graph.nodes.map((node) => {
@@ -87,6 +87,7 @@ function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplates }: Proje
     const interactions = useMemo(() => ({
         canEdit,
         changeNodeLabel: (id: string, label: string) => { if (canEdit) document.setNodeLabel(id, label); },
+        finishNodeLabelEdit: () => document?.finishNodeLabelEdit(),
         changeNodeColor: (id: string, color: keyof typeof NODE_COLORS) => { if (canEdit) document.setNodeColor(id, color); },
         resizeNode: (id: string, { x, y, width, height }: { x: number; y: number; width: number; height: number }) => {
             if (canEdit) document.resizeNode(id, { x, y }, width, height);
@@ -94,18 +95,47 @@ function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplates }: Proje
         changeEdgeLabel: (id: string, label: string) => { if (canEdit) document.setEdgeLabel(id, label); },
     }), [canEdit, document]);
 
+    const changeHistory = useCallback((action: 'undo' | 'redo') => {
+        if (!canEdit || getSyncedDocument() !== document) return false;
+
+        document[action]();
+        return true;
+    }, [canEdit, document, getSyncedDocument]);
+
     useEffect(() => {
-        const pendingImport = importedNodes.current;
-        if (!viewportInitialized || (!pendingImport && (status !== 'synced' || hasFit.current))) return;
+        function handleHistoryShortcut(event: KeyboardEvent) {
+            if (event.defaultPrevented || event.isComposing || event.altKey || (!event.ctrlKey && !event.metaKey)) return;
+
+            const key = event.key.toLowerCase();
+            if (key !== 'z' && (key !== 'y' || event.shiftKey)) return;
+
+            const target = event.target;
+            if (!(target instanceof Element) || (target !== window.document.body && !canvasRef.current?.contains(target))) return;
+            if (target.closest('input, textarea, select, [contenteditable], [role="textbox"]')) return;
+
+            if (changeHistory(key === 'z' && !event.shiftKey ? 'undo' : 'redo')) event.preventDefault();
+        }
+
+        window.addEventListener('keydown', handleHistoryShortcut);
+        return () => window.removeEventListener('keydown', handleHistoryShortcut);
+    }, [changeHistory]);
+
+    useEffect(() => {
+        if (!starterTemplate || !canEdit || getSyncedDocument() !== document) return;
+
+        document.initializeGraph(materializeTemplateGraph(starterTemplate));
+        onStarterHandled();
+    }, [starterTemplate, canEdit, document, getSyncedDocument, onStarterHandled]);
+
+    useEffect(() => {
+        if (!viewportInitialized || status !== 'synced' || starterTemplate || hasFit.current) return;
+
         const frame = requestAnimationFrame(() => {
-            if (importedNodes.current !== pendingImport) return;
             hasFit.current = true;
-            importedNodes.current = null;
-            if (pendingImport) void fitView({ nodes: pendingImport, padding: 0.2 });
-            else if (nodes.length > 0) void fitView({ padding: 0.2 });
+            if (nodes.length > 0) void fitView({ padding: 0.2 });
         });
         return () => cancelAnimationFrame(frame);
-    }, [status, nodes, fitView, viewportInitialized]);
+    }, [status, starterTemplate, nodes.length, fitView, viewportInitialized]);
 
     useEffect(() => () => {
         if (cursorFrame.current !== null) cancelAnimationFrame(cursorFrame.current);
@@ -117,18 +147,6 @@ function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplates }: Proje
         setDragPreview(null);
         setLocalNodes((previous) => new Map([...previous].filter(([, local]) => local.selected).map(([id]) => [id, { selected: true }])));
     }, [canEdit]);
-
-    function importTemplate(template: CanvasTemplate, confirmed: boolean) {
-        if (!starterTemplates.isOpen || !canEdit || getSyncedDocument() !== document) return 'unavailable';
-        if (!confirmed && document.hasContent) return 'confirmation-required';
-
-        const imported = materializeTemplateGraph(template);
-        importedNodes.current = imported.nodes;
-        setLocalNodes(new Map());
-        setSelectedEdges(new Set());
-        document.replaceGraph(imported);
-        return 'imported';
-    }
 
     function changeNodes(changes: NodeChange<FlowNode>[]) {
         const relevant = changes.filter((change) => change.type === 'select' || (canEdit && (
@@ -237,8 +255,9 @@ function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplates }: Proje
 
     const neutral = NODE_COLORS[DEFAULT_NODE_COLOR];
 
-    const canvas = (
+    return (
         <main
+            ref={canvasRef}
             aria-label="Editor canvas"
             className="project-canvas relative h-full w-full bg-base"
             onDragOver={allowDrop}
@@ -272,7 +291,28 @@ function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplates }: Proje
                     zoomOnDoubleClick={false}
                 >
                     <Background variant={BackgroundVariant.Dots} color="var(--border-subtle)" gap={20} size={1} />
-                    <Controls showInteractive={false} />
+                    <Controls showInteractive={false}>
+                        <ControlButton
+                            aria-label="Undo"
+                            aria-keyshortcuts="Control+Z Meta+Z"
+                            title="Undo (Ctrl+Z)"
+                            className="canvas-history-button focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+                            disabled={!canEdit || !history.canUndo}
+                            onClick={() => changeHistory('undo')}
+                        >
+                            <Undo2 aria-hidden="true" />
+                        </ControlButton>
+                        <ControlButton
+                            aria-label="Redo"
+                            aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Y Meta+Shift+Z"
+                            title="Redo (Ctrl+Y)"
+                            className="canvas-history-button focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+                            disabled={!canEdit || !history.canRedo}
+                            onClick={() => changeHistory('redo')}
+                        >
+                            <Redo2 aria-hidden="true" />
+                        </ControlButton>
+                    </Controls>
                     <MiniMap<FlowNode> pannable zoomable nodeColor={(node) => NODE_COLORS[node.data.color].fill} nodeStrokeColor={(node) => NODE_COLORS[node.data.color].text} />
                     <ViewportPortal>
                         {cursors.map(({ clientId, name, hue, position }) => (
@@ -288,6 +328,7 @@ function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplates }: Proje
                 <span role="status" className="flex items-center gap-1.5 text-copy-secondary">
                     <span aria-hidden="true" className={`size-1.5 rounded-full ${status === 'synced' ? 'bg-success' : status === 'access-denied' ? 'bg-error' : 'bg-warning'}`} />
                     {statusText[status]}
+                    {starterTemplate && status !== 'access-denied' && <span>· {starterTemplate.name} pending</span>}
                 </span>
                 {(status === 'disconnected' || status === 'access-denied') && <Button type="button" variant="ghost" size="xs" className="h-5 px-1.5" onClick={retry}>Retry</Button>}
             </div>
@@ -304,12 +345,5 @@ function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplates }: Proje
                 </div>
             )}
         </main>
-    );
-
-    return (
-        <>
-            {canvas}
-            <StarterTemplatesDialog {...starterTemplates} status={status} canEdit={canEdit} onImport={importTemplate} />
-        </>
     );
 }

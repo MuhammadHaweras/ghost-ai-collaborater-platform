@@ -8,6 +8,7 @@ export type FlowEdge = Edge<CanvasEdge['data'], 'connection'>;
 interface CanvasInteractions {
     canEdit: boolean;
     changeNodeLabel: (id: string, label: string) => void;
+    finishNodeLabelEdit: () => void;
     changeNodeColor: (id: string, color: NodeColor) => void;
     resizeNode: (id: string, size: ResizeParams) => void;
     changeEdgeLabel: (id: string, label: string) => void;

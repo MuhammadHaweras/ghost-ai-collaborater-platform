@@ -89,6 +89,10 @@ Small white circular handles, hidden by default, revealed on node hover. Appear 
 
 React Flow `<Background>` component. Canvas sits on the base background color.
 
+### Canvas History
+
+Undo and Redo sit with the zoom controls. The canvas supports Ctrl+Z and Ctrl+Y, while text fields keep their native editing shortcuts.
+
 ## Component Library
 
 shadcn/ui on top of Tailwind. No custom design system. Components live in `components/ui/`. Use the `shadcn` CLI to add new components rather than writing them from scratch.
