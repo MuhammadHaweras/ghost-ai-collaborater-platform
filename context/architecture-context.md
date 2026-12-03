@@ -13,7 +13,7 @@
 | AI | Laravel AI SDK (`laravel/ai`) with Google Gemini | Generate designs and Markdown specs |
 | Data | PostgreSQL | Users, projects, memberships, AI runs, chat messages, and spec metadata |
 | Artifact storage | Cloudflare R2 | Canvas snapshots, Markdown files, and uploaded assets |
-| Deployment | Docker Compose initially | Laravel, Horizon, Hocuspocus, PostgreSQL, and Redis |
+| Deployment | Docker Compose on one Linux host | FrankenPHP serves Laravel and HTTPS alongside Horizon, Hocuspocus, PostgreSQL, and Redis |
 
 ## System Boundaries
 
@@ -27,7 +27,8 @@
 ## Storage Model
 
 - PostgreSQL stores project ownership and collaborator memberships. The AI increment adds design runs and project chat messages. PostgreSQL also holds artifact metadata.
-- Laravel’s S3-compatible filesystem disk writes artifacts to a private Cloudflare R2 bucket.
+- Laravel’s S3-compatible filesystem disk writes artifacts to a private Cloudflare R2 bucket. A single-host demo can use a named private Docker volume shared by Laravel and Horizon.
+- The production Compose stack publishes only HTTP and HTTPS. Caddy proxies the browser WebSocket route to Hocuspocus. Snapshot requests travel to Laravel through an internal HTTP listener, and design requests reach Hocuspocus over the Compose network.
 - Store canvas snapshots under `canvas/{projectId}.json`, specs under `specs/{projectId}/{specId}.md`, and uploads under project-scoped keys.
 - Keep stable object keys in PostgreSQL. Authorize access before serving files or issuing temporary URLs.
 

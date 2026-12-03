@@ -1,0 +1,28 @@
+{
+	skip_install_trust
+	frankenphp
+}
+
+(laravel) {
+	root * /app/public
+	php_server
+}
+
+{$APP_DOMAIN} {
+	@collaboration path /collaboration /collaboration/*
+	handle @collaboration {
+		reverse_proxy collaboration:1234
+	}
+
+	handle /internal/* {
+		respond 404
+	}
+
+	handle {
+		import laravel
+	}
+}
+
+http://:8080 {
+	import laravel
+}
