@@ -1,0 +1,19 @@
+{
+    "$schema": "https://openapi.vercel.sh/vercel.json",
+    "framework": "container",
+    "daemons": {
+        "horizon": {
+            "root": ".",
+            "entrypoint": "app-modules/projects/queue/Dockerfile",
+            "instances": {
+                "iad1": 0
+            },
+            "resources": {
+                "requests": {
+                    "memory": "1Gi"
+                }
+            },
+            "terminationGracePeriodSeconds": 145
+        }
+    }
+}

@@ -4,7 +4,7 @@
 
 Ghost AI is a real-time collaborative system design workspace. Users describe a system in plain English, an AI agent maps that system onto a shared canvas, collaborators refine the architecture, and the app generates a technical specification from the resulting graph.
 
-The target is a Laravel 13 modular monolith using `internachi/modular`, with a React, Inertia, and TypeScript workspace. Docker Compose is the initial deployment target.
+The target is a Laravel 13 modular monolith using `internachi/modular`, with a React, Inertia, and TypeScript workspace. Docker Compose runs the stack on a single host. A portfolio deployment can serve the same Laravel and Inertia app from a Vercel container, with a separate collaboration service and a queue worker started for demos.
 
 ## Goals
 

@@ -1,0 +1,10 @@
+{
+	frankenphp
+}
+
+http://:{$PORT:80} {
+	root * /app/public
+	php_server {
+		env HTTPS on
+	}
+}

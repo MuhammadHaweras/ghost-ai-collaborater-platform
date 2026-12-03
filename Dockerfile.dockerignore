@@ -2,6 +2,7 @@
 !.npmrc
 !artisan
 !Caddyfile
+!Caddyfile.vercel
 !composer.json
 !composer.lock
 !package.json

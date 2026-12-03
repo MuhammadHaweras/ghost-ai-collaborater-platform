@@ -29,6 +29,7 @@
 - PostgreSQL stores project ownership and collaborator memberships. The AI increment adds design runs and project chat messages. PostgreSQL also holds artifact metadata.
 - Laravel’s S3-compatible filesystem disk writes artifacts to a private Cloudflare R2 bucket. A single-host demo can use a named private Docker volume shared by Laravel and Horizon.
 - The production Compose stack publishes only HTTP and HTTPS. Caddy proxies the browser WebSocket route to Hocuspocus. Snapshot requests travel to Laravel through an internal HTTP listener, and design requests reach Hocuspocus over the Compose network.
+- The Vercel portfolio profile serves Laravel behind Vercel HTTPS and migrates the database separately. Render runs one Hocuspocus instance. Snapshot and design requests use HTTPS and the existing service credentials across the two hosts. Vercel runs Horizon on demand, and Laravel and Horizon share hosted PostgreSQL, Redis, and a private S3-compatible bucket.
 - Store canvas snapshots under `canvas/{projectId}.json`, specs under `specs/{projectId}/{specId}.md`, and uploads under project-scoped keys.
 - Keep stable object keys in PostgreSQL. Authorize access before serving files or issuing temporary URLs.
 

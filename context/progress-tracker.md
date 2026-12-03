@@ -46,9 +46,11 @@ Update this file whenever the current phase, active feature, or implementation s
 - Implemented [Feature 28](feature-specs/28-spec-persistence-download.md). Laravel publishes spec metadata and completes the run together after confirming the private Markdown write. Project members can page through published specs, preview them, and download them.
 - Implemented [Feature 29](feature-specs/29-spec-ui-integration.md). The Specs tab uses canvas save state, the existing signed room connection, and the authorized Laravel routes for generation, status, preview, and download.
 - Added a single-host production Compose stack with HTTPS, database migrations at startup, persistent PostgreSQL and Redis volumes, and private artifact storage shared by Laravel and Horizon. Hocuspocus uses an internal snapshot endpoint and receives browser WebSocket connections through Caddy.
+- Added a portfolio deployment profile for Vercel Container Runtime, an on-demand Horizon daemon, and a Render Free collaboration service. Laravel and Horizon accept hosted PostgreSQL, Redis, and S3-compatible storage through the environment template.
 
 ## In Progress
 
+- Verify the Vercel portfolio profile against a Hobby project, a Render WebSocket service, and hosted Postgres, Redis, and S3-compatible storage.
 - Verify private spec and canvas artifact reads and writes against the target R2 bucket. The local environment has no bucket credentials.
 - Verify blank and template-based project creation at desktop and narrow widths, including previews, cancellation, validation recovery, and initialization after reconnecting.
 - Verify the Undo and Redo toolbar buttons and keyboard shortcuts, including focus in a canvas label field.
@@ -70,6 +72,7 @@ Update this file whenever the current phase, active feature, or implementation s
 
 ## Session Notes
 
+- Built the Vercel web container and Render collaboration container locally. The Vercel profile served production JavaScript, generated HTTPS OAuth callbacks behind an HTTP listener, and rejected snapshot requests without credentials. The Render container answered its HTTP endpoint and upgraded a WebSocket on port 10000. The existing Compose startup path still migrated and served HTTPS. Live provider deployment and cross-service persistence remain to be verified.
 - Built and ran the five-service production Compose stack locally on amd64. PostgreSQL migrations and Horizon startup passed. Caddy served the HTTPS login page and bundled JavaScript, rejected public access to the snapshot endpoint, and upgraded the collaboration WebSocket. Laravel and Horizon both had write access to the private volume. The image excluded local environment, SQLite, and Vite dev-server files. PHPUnit passed 121 tests and all 18 collaboration tests passed. Public DNS, production TLS, Arm64 runtime, and live integrations remain to be verified on the deployment host.
 - Features 27–29 passed PHPUnit on SQLite (120 tests, 959 assertions), the projects-module suite on isolated PostgreSQL (96 tests, 702 assertions), all 18 collaboration tests, Pint, strict TypeScript checking, and the production build. The tests cover project access and CSRF, independent run slots, saved revision reads across reconnects, storage write and commit recovery, safe Markdown previews, and attachment responses. The S3 adapter request format passed against a simulated R2 endpoint.
 - Separate desktop and 390px browser sessions with an owner and a verified collaborator exercised empty-canvas gating, shared run status and publication, chat availability while queued, safe preview rendering, the Markdown attachment, Escape focus return, reload recovery, and project isolation. The isolated browser stack used Hocuspocus, a database-backed test queue, and an SDK fake.

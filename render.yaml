@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: ghost-ai-collaboration
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./app-modules/projects/collaboration/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: PORT
+        value: '10000'
+      - key: COLLABORATION_HOST
+        value: '0.0.0.0'
+      - key: COLLABORATION_PORT
+        value: '10000'
+      - key: COLLABORATION_LARAVEL_URL
+        sync: false
+      - key: COLLABORATION_SECRET
+        sync: false
+      - key: COLLABORATION_SNAPSHOT_SECRET
+        sync: false
+      - key: COLLABORATION_DESIGN_SECRET
+        sync: false

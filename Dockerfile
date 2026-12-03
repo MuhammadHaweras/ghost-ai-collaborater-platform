@@ -28,12 +28,18 @@ COPY routes ./routes
 COPY resources/views ./resources/views
 COPY public ./public
 COPY --from=frontend /app/public/build ./public/build
-COPY Caddyfile /etc/caddy/Caddyfile
 
 RUN mkdir -p bootstrap/cache storage/app/private storage/framework/cache/data \
         storage/framework/sessions storage/framework/views storage/logs \
     && COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader \
     && chown -R www-data:www-data bootstrap/cache storage
 
+COPY Caddyfile Caddyfile.vercel /etc/caddy/
+
 USER www-data
-CMD ["sh", "-ec", "php artisan migrate --force --no-interaction && exec frankenphp run --config /etc/caddy/Caddyfile"]
+CMD ["sh", "-ec", "\
+    if [ \"${GHOST_AI_VERCEL:-0}\" = 1 ]; then \
+        exec frankenphp run --config /etc/caddy/Caddyfile.vercel --adapter caddyfile; \
+    fi; \
+    php artisan migrate --force --no-interaction; \
+    exec frankenphp run --config /etc/caddy/Caddyfile"]
