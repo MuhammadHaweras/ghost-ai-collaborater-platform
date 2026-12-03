@@ -10,8 +10,8 @@
 | Identity and access | Fortify, Eloquent, Laravel policies | Session authentication and project permissions |
 | Collaboration | Yjs + Hocuspocus | Shared graph via WebSocket, cursors via Yjs Awareness |
 | Jobs and monitoring | Laravel queues + Redis + Horizon | Durable jobs, retries, and queue monitoring |
-| AI | Laravel AI SDK (`laravel/ai`) | Generate designs and Markdown specs |
-| Data | PostgreSQL | Users, projects, memberships, runs, and spec metadata |
+| AI | Laravel AI SDK (`laravel/ai`) with Google Gemini | Generate designs and Markdown specs |
+| Data | PostgreSQL | Users, projects, memberships, AI runs, chat messages, and spec metadata |
 | Artifact storage | Cloudflare R2 | Canvas snapshots, Markdown files, and uploaded assets |
 | Deployment | Docker Compose initially | Laravel, Horizon, Hocuspocus, PostgreSQL, and Redis |
 
@@ -26,7 +26,7 @@
 
 ## Storage Model
 
-- PostgreSQL stores project ownership, collaborator memberships, AI run status, and artifact metadata.
+- PostgreSQL stores project ownership and collaborator memberships. The AI increment adds design runs and project chat messages. PostgreSQL also holds artifact metadata.
 - Laravel’s S3-compatible filesystem disk writes artifacts to a private Cloudflare R2 bucket.
 - Store canvas snapshots under `canvas/{projectId}.json`, specs under `specs/{projectId}/{specId}.md`, and uploads under project-scoped keys.
 - Keep stable object keys in PostgreSQL. Authorize access before serving files or issuing temporary URLs.
@@ -54,14 +54,18 @@
 
 ### Design Generation
 
-- Use the user prompt, project context, and current canvas state as input.
-- Queue the job on Redis and use the Laravel AI SDK for structured output.
-- Validate the generated nodes and edges before applying them to the shared Yjs document.
+- Queue design runs on Redis and monitor them with Horizon. Compose runs Redis and a Linux Horizon worker with PHP PCNTL, POSIX, and phpredis. The worker uses the same application and PostgreSQL database as the web process. The Laravel AI SDK uses its Gemini provider with `GOOGLE_AI_API_KEY` mapped in `config/ai.php`. Laravel and its queue workers hold the credential.
+- Generate structured operations from the prompt, project context, and live canvas. Hocuspocus exposes the room graph and validated operation endpoints over service-authenticated HTTP using `COLLABORATION_DESIGN_SECRET`. It checks the affected fields against the latest document, records the run marker with the graph update, and rejects client changes to run markers. Canvas autosave persists the applied revision before Laravel completes the run.
+- A project accepts one queued or running design run at a time. A run and its user message commit together. The worker stores its validated plan before requesting a room mutation and completes the run with one assistant message after the room confirms its snapshot.
+- The project transcript and run state live in PostgreSQL. Room-scoped stateless events on the existing Hocuspocus connection tell browser clients when to refresh the authorized Laravel endpoints. Yjs Awareness continues to carry human cursor state. [Design run API](feature-specs/22-design-agent-api.md) · [Functional AI chat](feature-specs/26-ai-chat-functional.md)
 
 ### Spec Generation
 
-- Use the current canvas graph and project context as input to a queued Laravel AI SDK job.
-- Write the generated Markdown to R2 and link its object key to the project in PostgreSQL.
+- Spec generation uses the configured Gemini provider and accepts a model override through `GOOGLE_AI_SPEC_MODEL`. It uses Gemini's configured default model when the override is unset.
+
+- Use a separate project-scoped spec run on the existing Redis AI queue. Hocuspocus supplies the graph only when its current revision matches the last durable snapshot acknowledgement. The worker stages its captured input in private storage so retries use the same graph and bounded chat context.
+- Reserve the artifact ID on the run. A retry can verify the Markdown already written at its private object key. PostgreSQL publishes artifact metadata and completes the run in one transaction.
+- Laravel authorizes all list, preview, and download requests. The signed room connection carries spec run and publication signals so clients can refresh the authorized endpoints.
 
 ## Invariants
 

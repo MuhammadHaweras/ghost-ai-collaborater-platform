@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { Server } from '@hocuspocus/server';
 import { applyUpdate, encodeStateAsUpdate } from 'yjs';
+import { DESIGN_MARKERS, designRequestHandler, validateClientUpdate } from './design.mjs';
 
 function createSnapshotClient(url, secret) {
     const baseUrl = URL.parse(url);
@@ -39,7 +40,7 @@ function statusMessage(room, request) {
 }
 
 export function createCollaborationServer({
-    secret, snapshotUrl, snapshotSecret, address = '127.0.0.1', port = 1234,
+    secret, snapshotUrl, snapshotSecret, designSecret, address = '127.0.0.1', port = 1234,
     debounce = 750, maxDebounce = 5_000, retryDelay = 500, maxRetryDelay = 5_000,
     stopOnSignals = false, quiet = false,
 }) {
@@ -64,6 +65,10 @@ export function createCollaborationServer({
         unloadImmediately: true,
         debounce,
         maxDebounce,
+        onRequest: designRequestHandler(designSecret || undefined, rooms),
+        async beforeSync({ type, payload, document }) {
+            if (type === 1 || type === 2) validateClientUpdate(document, payload);
+        },
         async onAuthenticate({ documentName, token }) {
             const match = /^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{43})$/.exec(token);
             if (!match || !/^project:[1-9]\d*$/.test(documentName)) throw new Error('Room access denied.');
@@ -102,7 +107,15 @@ export function createCollaborationServer({
                 });
             }
 
-            rooms.set(document, { revision: 0, savedRevision: 0, status: 'saved', retryTimer: null, failures: 0 });
+            const room = {
+                revision: 0, savedRevision: 0, status: 'saved', retryTimer: null, failures: 0,
+                savedRuns: new Set(document.getMap(DESIGN_MARKERS).keys()),
+            };
+            rooms.set(document, room);
+            document.on('update', () => {
+                room.revision += 1;
+                if (!room.retryTimer) setSaveStatus(document, room, 'saving');
+            });
         },
         async connected({ connection }) {
             connection.sendStateless(statusMessage(rooms.get(connection.document)));
@@ -111,11 +124,6 @@ export function createCollaborationServer({
             const match = /^canvas-save-status:([1-9]\d{0,14})$/.exec(payload);
             if (match) connection.sendStateless(statusMessage(rooms.get(connection.document), Number(match[1])));
         },
-        async onChange({ document }) {
-            const room = rooms.get(document);
-            room.revision += 1;
-            if (!room.retryTimer) setSaveStatus(document, room, 'saving');
-        },
         async onStoreDocument(payload) {
             const { documentName, document, instance } = payload;
             const room = rooms.get(document);
@@ -123,6 +131,7 @@ export function createCollaborationServer({
 
             const revision = room.revision;
             const update = Buffer.from(encodeStateAsUpdate(document)).toString('base64');
+            const savedRuns = new Set(document.getMap(DESIGN_MARKERS).keys());
             setSaveStatus(document, room, 'saving');
 
             try {
@@ -141,6 +150,7 @@ export function createCollaborationServer({
 
             room.failures = 0;
             room.savedRevision = revision;
+            room.savedRuns = savedRuns;
             if (room.savedRevision === room.revision) {
                 document.flush();
                 setSaveStatus(document, room, 'saved');
@@ -159,6 +169,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         secret: process.env.COLLABORATION_SECRET,
         snapshotUrl: process.env.COLLABORATION_LARAVEL_URL || 'http://127.0.0.1:8000',
         snapshotSecret: process.env.COLLABORATION_SNAPSHOT_SECRET,
+        designSecret: process.env.COLLABORATION_DESIGN_SECRET,
         address: process.env.COLLABORATION_HOST,
         port: process.env.COLLABORATION_PORT ? Number(process.env.COLLABORATION_PORT) : undefined,
         stopOnSignals: true,

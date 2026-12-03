@@ -6,8 +6,52 @@ services:
     environment:
       COLLABORATION_SECRET: ${COLLABORATION_SECRET:?Set COLLABORATION_SECRET in .env}
       COLLABORATION_SNAPSHOT_SECRET: ${COLLABORATION_SNAPSHOT_SECRET:?Set COLLABORATION_SNAPSHOT_SECRET in .env}
+      COLLABORATION_DESIGN_SECRET: ${COLLABORATION_DESIGN_SECRET:-}
       COLLABORATION_LARAVEL_URL: ${COLLABORATION_DOCKER_LARAVEL_URL:-http://host.docker.internal:8000}
       COLLABORATION_HOST: 0.0.0.0
     stop_grace_period: 45s
     ports:
-      - '127.0.0.1:1234:1234'
+      - '127.0.0.1:${COLLABORATION_HOST_PORT:-1234}:1234'
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'always']
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - ai-redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      timeout: 2s
+      retries: 10
+
+  horizon:
+    build:
+      context: .
+      dockerfile: app-modules/projects/queue/Dockerfile
+    env_file: .env
+    environment:
+      DB_HOST: ${AI_WORKER_DB_HOST:-host.docker.internal}
+      DB_DATABASE: ${DB_DATABASE:-laravel}
+      REDIS_URL: ''
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CACHE_STORE: database
+      REDIS_PASSWORD: 'null'
+      COLLABORATION_DESIGN_URL: http://collaboration:1234
+      COLLABORATION_DESIGN_SECRET: ${COLLABORATION_DESIGN_SECRET:-}
+      LOG_CHANNEL: stderr
+      TELESCOPE_ENABLED: ${AI_WORKER_TELESCOPE_ENABLED:-false}
+    depends_on:
+      redis:
+        condition: service_healthy
+      collaboration:
+        condition: service_started
+    volumes:
+      - ./storage/app/private:/app/storage/app/private
+    stop_grace_period: 145s
+    restart: unless-stopped
+
+volumes:
+  ai-redis:

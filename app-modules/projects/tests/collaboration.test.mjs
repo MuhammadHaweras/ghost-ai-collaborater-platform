@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { Doc } from 'yjs';
 import { createCollaborationServer } from '../collaboration/server.mjs';
+import { DESIGN_MARKERS } from '../collaboration/design.mjs';
 
 const typesUrl = new URL('../../../resources/js/types/canvas.ts', import.meta.url);
 const aliases = registerHooks({
@@ -21,6 +22,7 @@ aliases.deregister();
 
 const secret = 'test-only-collaboration-secret-at-least-32-bytes';
 const snapshotSecret = 'test-only-snapshot-secret-at-least-32-bytes';
+const designSecret = 'test-only-design-secret-at-least-32-bytes';
 const snapshots = new Map();
 const writes = new Map();
 const onWrite = new Map();
@@ -58,7 +60,7 @@ let url;
 
 function makeCollaboration(options = {}) {
     return createCollaborationServer({
-        secret, snapshotSecret, snapshotUrl: `http://127.0.0.1:${snapshotServer.address().port}`,
+        secret, snapshotSecret, designSecret, snapshotUrl: `http://127.0.0.1:${snapshotServer.address().port}`,
         port: 0, quiet: true, debounce: 90, maxDebounce: 240, retryDelay: 180, ...options,
     });
 }
@@ -202,7 +204,7 @@ test('a failed write keeps its document alive for retry after the last client le
 
 test('shutdown flushes starter graph edits and a restart restores deletions for fresh and reconnecting clients', { timeout: 15000 }, async (t) => {
     const name = 'project:604';
-    const active = makeCollaboration({ debounce: 2000 });
+    const active = makeCollaboration({ debounce: 2000, maxDebounce: 2000 });
     await active.listen();
     t.after(() => active.destroy());
     const port = active.address.port;
@@ -503,4 +505,212 @@ test('undo and redo sync as graph updates and retain collaborators’ edits', { 
     await eventually(() => member.canvas.snapshot().edges.length === 0, 'redo removes the node and edge again');
     assert.deepEqual(member.canvas.snapshot().nodes, [{ ...target, data: { ...target.data, color: 'teal' } }]);
     assert.deepEqual(history, { canUndo: true, canRedo: false });
+});
+
+
+async function designRequest(name, endpoint, body, key = designSecret, roomServer = server) {
+    const response = await fetch('http://127.0.0.1:' + roomServer.address.port + '/internal/projects/'
+        + name.slice('project:'.length) + '/design/' + endpoint, {
+        method: body ? 'POST' : 'GET',
+        headers: { Authorization: 'Bearer ' + key, ...(body && { 'Content-Type': 'application/json' }) },
+        body: body && JSON.stringify(body),
+    });
+    return { status: response.status, body: response.status === 204 ? null : await response.json() };
+}
+
+function addDesignNode(runId, index, label, x = 0) {
+    return {
+        type: 'add_node',
+        id: 'ai-' + runId + '-' + index,
+        fields: { x, y: 10, width: 168, height: 84, label, shape: 'rectangle', color: 'blue' },
+    };
+}
+
+test('design signals reach only authorized connections in the same room and carry only event types', { timeout: 8000 }, async (t) => {
+    const name = 'project:701';
+    const owner = connect(t, name);
+    const member = connect(t, name);
+    const other = connect(t, 'project:702');
+    await eventually(() => [owner, member, other].every(({ provider }) => provider.synced), 'fixtures join their rooms');
+
+    const types = ['design-run-changed', 'chat-messages-changed', 'spec-run-changed', 'specs-changed'];
+    assert.equal((await designRequest(name, 'events', { types }, secret)).status, 401);
+    assert.equal((await designRequest(name, 'events', { types: ['invalid-event'] })).status, 422);
+    assert.equal((await designRequest(name, 'events', { types, prompt: 'private' })).status, 204);
+    for (const client of [owner, member]) {
+        await eventually(() => client.saveStates.some(({ type }) => type === types.at(-1)), 'all signals reached the member');
+        assert.deepEqual(client.saveStates.filter(({ type }) => types.includes(type)), types.map((type) => ({ type })));
+    }
+    assert.equal(other.saveStates.some(({ type }) => types.includes(type)), false);
+    assert.equal(writes.has(name), false);
+});
+
+test('saved graph reads reject dirty revisions and recover through a snapshot-backed room load', { timeout: 12000 }, async (t) => {
+    const name = 'project:708';
+    const firstWrite = Promise.withResolvers();
+    const latestWrite = Promise.withResolvers();
+    onWrite.set(name, (attempt) => attempt === 1 ? firstWrite.promise : latestWrite.promise);
+    t.after(() => { firstWrite.resolve(204); latestWrite.resolve(204); onWrite.delete(name); });
+
+    const owner = connect(t, name);
+    const member = connect(t, name);
+    await eventually(() => owner.provider.synced && member.provider.synced, 'both members join');
+    assert.equal((await designRequest(name, 'graph?saved=1', null, secret)).status, 401);
+    assert.deepEqual(await designRequest(name, 'graph?saved=1'), { status: 200, body: { nodes: [], edges: [], revision: 0 } });
+
+    const service = node();
+    owner.canvas.addNode(service);
+    await eventually(() => writes.get(name)?.length === 1 && member.canvas.snapshot().nodes.length === 1, 'first snapshot is pending');
+    const database = node();
+    member.canvas.addNode(database);
+    await eventually(() => owner.canvas.snapshot().nodes.length === 2, 'a newer edit reaches the room');
+    assert.equal((await designRequest(name, 'graph?saved=1')).status, 409);
+    assert.equal((await designRequest(name, 'graph')).body.nodes.length, 2);
+
+    firstWrite.resolve(204);
+    await eventually(() => writes.get(name)?.length === 2, 'the first acknowledgement leaves the newer revision pending');
+    assert.equal((await designRequest(name, 'graph?saved=1')).status, 409);
+
+    latestWrite.resolve(204);
+    await eventually(() => owner.saveStates.at(-1)?.state === 'saved', 'the latest revision is durable');
+    const captured = await designRequest(name, 'graph?saved=1');
+    assert.equal(captured.status, 200);
+    assert.deepEqual(new Set(captured.body.nodes.map(({ id }) => id)), new Set([service.id, database.id]));
+    assert.equal(writes.get(name).length, 2);
+
+    owner.close();
+    member.close();
+    const restored = makeCollaboration();
+    await restored.listen();
+    t.after(() => restored.destroy());
+    const reloaded = await designRequest(name, 'graph?saved=1', null, designSecret, restored);
+    assert.equal(reloaded.status, 200);
+    assert.equal(reloaded.body.revision, 0);
+    assert.deepEqual(reloaded.body.edges, captured.body.edges);
+    assert.deepEqual(new Map(reloaded.body.nodes.map((value) => [value.id, value])),
+        new Map(captured.body.nodes.map((value) => [value.id, value])));
+    assert.equal(writes.get(name).length, 2, 'reading a saved graph never changes the snapshot');
+});
+
+test('a design transaction reaches both clients and reports saved only after its snapshot succeeds', { timeout: 10000 }, async (t) => {
+    const name = 'project:703';
+    const gate = Promise.withResolvers();
+    onWrite.set(name, () => gate.promise);
+    t.after(() => { gate.resolve(204); onWrite.delete(name); });
+    const owner = connect(t, name);
+    const member = connect(t, name);
+    await eventually(() => owner.provider.synced && member.provider.synced, 'both members join');
+
+    const plan = { operations: [
+        addDesignNode('701', 1, 'API'),
+        addDesignNode('701', 2, 'Database', 240),
+        { type: 'add_edge', id: 'ai-701-3', fields: { source: 'ai-701-1', target: 'ai-701-2', sourceHandle: 'right', targetHandle: 'left' } },
+    ] };
+    const projections = [];
+    t.after(owner.canvas.subscribe((graph) => projections.push(graph)));
+    assert.deepEqual(await designRequest(name, 'runs/701', plan), { status: 200, body: { state: 'saving' } });
+    await eventually(() => member.canvas.snapshot().edges.length === 1 && projections.length > 0, 'the complete result is synchronized');
+    assert.deepEqual(projections.map(({ nodes, edges }) => [nodes.length, edges.length]), [[2, 1]]);
+    assert.equal(owner.canvas.snapshot().nodes[0].data.label, 'API');
+    assert.deepEqual(await designRequest(name, 'runs/701'), { status: 200, body: { state: 'saving' } });
+    assert.deepEqual(await designRequest(name, 'runs/701', plan), { status: 200, body: { state: 'saving' } });
+    assert.equal(member.canvas.snapshot().nodes.length, 2);
+
+    gate.resolve(204);
+    await eventually(() => snapshots.has(name) && member.saveStates.at(-1)?.state === 'saved', 'the snapshot is acknowledged');
+    assert.deepEqual(await designRequest(name, 'runs/701', plan), { status: 200, body: { state: 'saved' } });
+    assert.equal(writes.get(name).length, 1);
+    owner.canvas.undo();
+    assert.equal(owner.canvas.snapshot().nodes.length, 2);
+});
+
+test('room reconciliation preserves unrelated edits and rejects an entire conflicting plan', { timeout: 10000 }, async (t) => {
+    const name = 'project:704';
+    const member = connect(t, name);
+    await eventually(() => member.provider.synced, 'member joins');
+    const service = node();
+    const database = node();
+    member.canvas.addNode(service);
+    member.canvas.addNode(database);
+    member.canvas.setNodeLabel(service.id, 'Service');
+    await eventually(() => !member.provider.hasUnsyncedChanges, 'baseline syncs');
+    const baseline = (await designRequest(name, 'graph')).body;
+
+    member.canvas.setNodeColor(service.id, 'pink');
+    member.canvas.setNodeLabel(database.id, 'Customer data');
+    await eventually(() => !member.provider.hasUnsyncedChanges, 'collaborator edits sync');
+
+    const edit = { type: 'edit_node', id: service.id, before: { label: 'Service' }, fields: { label: 'API' } };
+    const rejected = await designRequest(name, 'runs/702', { operations: [
+        edit, { type: 'delete_node', id: database.id, before: baseline.nodes.find(({ id }) => id === database.id), incident: [] },
+    ] });
+    assert.equal(rejected.status, 409);
+    assert.equal(member.canvas.snapshot().nodes.find(({ id }) => id === service.id).data.label, 'Service');
+    assert.deepEqual((await designRequest(name, 'runs/702')).body, { state: 'missing' });
+
+    assert.equal((await designRequest(name, 'runs/703', { operations: [
+        edit, { type: 'move_node', id: service.id, before: { x: 20, y: 30 }, fields: { x: 100, y: 200 } },
+        { type: 'resize_node', id: service.id, before: { width: 120, height: 84 }, fields: { width: 180, height: 96 } },
+    ] })).status, 200);
+    await eventually(() => member.canvas.snapshot().nodes.find(({ id }) => id === service.id).data.label === 'API', 'targeted edits arrive');
+    const updated = member.canvas.snapshot().nodes.find(({ id }) => id === service.id);
+    assert.deepEqual(updated.data, { label: 'API', shape: 'rectangle', color: 'pink' });
+    assert.deepEqual(updated.position, { x: 100, y: 200 });
+    assert.equal(updated.width, 180);
+
+    const edge = { id: randomUUID(), source: service.id, target: database.id, data: { label: 'stores' } };
+    member.canvas.addEdge(edge);
+    await eventually(() => !member.provider.hasUnsyncedChanges, 'the latest connection syncs');
+    const latest = (await designRequest(name, 'graph')).body;
+    const currentNode = latest.nodes.find(({ id }) => id === service.id);
+    assert.equal((await designRequest(name, 'runs/704', { operations: [
+        { type: 'delete_node', id: service.id, before: currentNode, incident: [] },
+    ] })).status, 409);
+    assert.equal((await designRequest(name, 'runs/705', { operations: [
+        { type: 'delete_node', id: service.id, before: currentNode, incident: latest.edges },
+    ] })).status, 200);
+    await eventually(() => member.canvas.snapshot().nodes.length === 1, 'node and its connection are deleted together');
+    assert.equal(member.canvas.snapshot().edges.length, 0);
+});
+
+test('a design applied without browsers survives a storage retry and collaboration restart', { timeout: 10000 }, async (t) => {
+    const name = 'project:705';
+    const workerRoom = makeCollaboration();
+    await workerRoom.listen();
+    t.after(async () => { if (workerRoom.httpServer.listening) await workerRoom.destroy(); });
+    onWrite.set(name, (attempt) => attempt === 1 ? 503 : 204);
+    t.after(() => onWrite.delete(name));
+
+    const plan = { operations: [addDesignNode('706', 1, 'Offline API')] };
+    assert.equal((await designRequest(name, 'runs/706', plan, designSecret, workerRoom)).status, 200);
+    await eventually(() => writes.get(name)?.length === 2 && snapshots.has(name), 'the autosave retries with no viewers');
+    assert.deepEqual((await designRequest(name, 'runs/706', undefined, designSecret, workerRoom)).body, { state: 'saved' });
+    await workerRoom.destroy();
+
+    const viewer = connect(t, name);
+    await eventually(() => viewer.provider.synced && viewer.canvas.snapshot().nodes.length === 1, 'viewer receives the restored graph');
+    assert.deepEqual((await designRequest(name, 'runs/706', plan)).body, { state: 'saved' });
+    assert.equal(viewer.canvas.snapshot().nodes[0].data.label, 'Offline API');
+    assert.equal(writes.get(name).length, 2);
+});
+
+test('a room client cannot forge or delete service-owned idempotency markers', { timeout: 10000 }, async (t) => {
+    const name = 'project:706';
+    const owner = connect(t, name);
+    const member = connect(t, name);
+    await eventually(() => owner.provider.synced && member.provider.synced, 'both members join');
+
+    owner.document.getMap(DESIGN_MARKERS).set('707', true);
+    await eventually(() => !owner.provider.synced, 'the forged update is rejected');
+    owner.close();
+    assert.deepEqual((await designRequest(name, 'runs/707')).body, { state: 'missing' });
+    assert.equal(member.document.getMap(DESIGN_MARKERS).has('707'), false);
+
+    await designRequest(name, 'runs/707', { operations: [] });
+    await eventually(() => member.document.getMap(DESIGN_MARKERS).has('707'), 'a service-owned marker is synchronized');
+    member.document.getMap(DESIGN_MARKERS).delete('707');
+    await eventually(() => !member.provider.synced, 'the attempted deletion is rejected');
+    member.close();
+    await eventually(() => snapshots.has(name), 'the marker remains in autosave');
+    assert.deepEqual((await designRequest(name, 'runs/707')).body, { state: 'saved' });
 });

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Doc } from 'yjs';
 import { projectRequest } from '@/lib/project-request';
 import { isCanvasPosition, type CanvasGraph, type CanvasPosition } from '@/types/canvas';
+import type { ProjectAiSignal } from '../use-project-ai';
 import { CanvasDocument, type CanvasHistory } from './canvas-document';
 
 export type RoomStatus = 'connecting' | 'synced' | 'disconnected' | 'access-denied' | 'load-failed';
@@ -28,6 +29,10 @@ interface RoomCursor {
 }
 
 const emptyGraph: CanvasGraph = { nodes: [], edges: [] };
+const aiEvents = new Map<string, ProjectAiSignal>(
+    (['design-run-changed', 'chat-messages-changed', 'spec-run-changed', 'specs-changed'] as const)
+        .map((type) => [JSON.stringify({ type }), type]),
+);
 class AccessDenied extends Error {}
 
 function readSaveStatus(payload: string): SaveStatusMessage | null {
@@ -79,7 +84,7 @@ function readCursors(provider: HocuspocusProvider): RoomCursor[] {
     return cursors;
 }
 
-export function useProjectRoom(tokenUrl: string, memberId: string, memberName: string) {
+export function useProjectRoom(tokenUrl: string, memberId: string, memberName: string, onAiSignal: (signal: ProjectAiSignal) => void) {
     const [status, setStatus] = useState<RoomStatus>('connecting');
     const [saveStatus, setSaveStatus] = useState<CanvasSaveStatus>('saving');
     const [document, setDocument] = useState<CanvasDocument | null>(null);
@@ -198,6 +203,7 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
                         hasConnected = true;
                         setStatus('synced');
                         requestSaveStatus();
+                        onAiSignal('room-synced');
                     },
                     onUnsyncedChanges: ({ number }) => {
                         if (number > 0) {
@@ -209,9 +215,14 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
                         }
                     },
                     onStateless: ({ payload }) => {
+                        if (lifetime.signal.aborted || authFailure) return;
+                        const aiEvent = aiEvents.get(payload);
+                        if (aiEvent) {
+                            onAiSignal(aiEvent);
+                            return;
+                        }
                         const message = readSaveStatus(payload);
-                        if (!message || lifetime.signal.aborted || authFailure
-                            || (message.request !== undefined && message.request !== saveStatusRequest)) return;
+                        if (!message || (message.request !== undefined && message.request !== saveStatusRequest)) return;
                         if (message.request !== undefined) awaitingSaveStatus = false;
                         if (message.revision >= (confirmedSaveStatus?.revision ?? 0)) confirmedSaveStatus = message;
                         updateSaveStatus();
@@ -254,7 +265,7 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
             provider?.destroy();
             doc.destroy();
         };
-    }, [tokenUrl, memberId, memberName]);
+    }, [tokenUrl, memberId, memberName, onAiSignal]);
 
     const publishCursor = useCallback((position: CanvasPosition | null) => {
         providerRef.current?.setAwarenessField('cursor', position);

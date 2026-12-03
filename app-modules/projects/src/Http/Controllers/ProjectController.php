@@ -69,6 +69,12 @@ class ProjectController
             'workspace' => $activeProject ? [
                 'collaboratorsUrl' => route('projects.collaborators.index', $activeProject, absolute: false),
                 'roomTokenUrl' => route('projects.room-token', $activeProject, absolute: false),
+                'designRunsUrl' => route('projects.design-runs.store', $activeProject, absolute: false),
+                'currentDesignRunUrl' => route('projects.design-runs.current', $activeProject, absolute: false),
+                'chatMessagesUrl' => route('projects.ai-chat.index', $activeProject, absolute: false),
+                'specRunsUrl' => route('projects.spec-runs.store', $activeProject, absolute: false),
+                'currentSpecRunUrl' => route('projects.spec-runs.current', $activeProject, absolute: false),
+                'specsUrl' => route('projects.specs.index', $activeProject, absolute: false),
                 'memberId' => (string) $user->id,
             ] : null,
         ]);

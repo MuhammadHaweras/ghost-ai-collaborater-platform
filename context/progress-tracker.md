@@ -4,11 +4,11 @@ Update this file whenever the current phase, active feature, or implementation s
 
 ## Current Phase
 
-- Editor workspace
+- Markdown specification generation
 
 ## Current Goal
 
-- Verify canvas autosave against the configured private R2 bucket and finish the remaining editor browser checks.
+- Verify Markdown specification generation and publication in the target environment.
 
 ## Completed
 
@@ -36,19 +36,24 @@ Update this file whenever the current phase, active feature, or implementation s
 - Implemented Features 10–16 with React Flow workspaces, signed project room access, live cursors, and synchronized shapes, node labels, geometry, edge labels, and node colors.
 - Implemented Feature 18 in the Create Project dialog. Blank canvas is the default. Users can preview Microservices, CI/CD Pipeline, or Event-Driven System before creating a project. The selected template initializes the new project's empty canvas after room sync using fresh IDs in one shared Yjs transaction.
 - Added Undo and Redo next to the canvas zoom controls. Ctrl+Z undoes an edit, and Ctrl+Y or Ctrl+Shift+Z redoes it. Text fields keep their native editing shortcuts. Node label typing is grouped by editing session.
-- Implemented Feature 20. The AI Workspace panel provides a local chat preview with editable starter prompts and a Specs tab with an example and disabled generation and download actions. Each project keeps its own panel state for the duration of the open workspace.
+- Implemented Feature 20. The AI Workspace panel established the architecture chat and Specs tabs. Each project keeps its own panel state for the duration of the open workspace.
 - Implemented Feature 21. Hocuspocus saves versioned Yjs snapshots through service-authenticated Laravel endpoints and restores them before first sync. The canvas reports pending, saved, and failed writes alongside the room connection indicator.
+
+- Implemented Features 22 and 23. Members can start a deduplicated project design run. Redis and Horizon run the Gemini job, and Hocuspocus validates and applies it to the current room. The job completes after the applied revision is stored.
+- Implemented Features 24–26. Workspace members see the same run activity and project chat. The composer uses the design-run endpoint to commit the prompt, and the worker commits one assistant summary on completion.
+- Implemented [Feature 27](feature-specs/27-spec-generation-flow.md). A project-scoped Redis job generates Markdown from a durably acknowledged canvas revision and a bounded slice of persisted chat. The project shares spec run activity separately from design runs.
+- Implemented [Feature 28](feature-specs/28-spec-persistence-download.md). Laravel publishes spec metadata and completes the run together after confirming the private Markdown write. Project members can page through published specs, preview them, and download them.
+- Implemented [Feature 29](feature-specs/29-spec-ui-integration.md). The Specs tab uses canvas save state, the existing signed room connection, and the authorized Laravel routes for generation, status, preview, and download.
 
 ## In Progress
 
-- The target R2 bucket still needs a live read and write check. The local environment has no bucket credentials.
+- Verify private spec and canvas artifact reads and writes against the target R2 bucket. The local environment has no bucket credentials.
 - Verify blank and template-based project creation at desktop and narrow widths, including previews, cancellation, validation recovery, and initialization after reconnecting.
 - Verify the Undo and Redo toolbar buttons and keyboard shortcuts, including focus in a canvas label field.
 
 ## Next Up
 
 - Check workspace clipboard behavior, node and edge gestures, and layout when an isolated browser session is available.
-- Connect the AI Architect composer to queued design generation.
 
 ## Open Questions
 
@@ -57,10 +62,20 @@ Update this file whenever the current phase, active feature, or implementation s
 ## Architecture Decisions
 
 - Inertia pages share UI primitives through `@/components/ui`. Backend feature routes and domain logic stay in their owning `internachi/modular` packages.
+- Design workers use Gemini 3.1 Flash-Lite by default and can select another Gemini model through `GOOGLE_AI_DESIGN_MODEL`. The separate `COLLABORATION_DESIGN_SECRET` authenticates internal design requests between Laravel and Hocuspocus.
 - Canvas history is local to the open workspace and tracks the user's edits. Undo and redo synchronize the resulting graph changes through the shared room.
 - The initial deployment uses one Hocuspocus writer per project. Laravel saves the full Yjs update under the stable private object key `canvas/{projectId}.json` and records it in `projects.canvas_json_path` on the first successful write.
 
 ## Session Notes
+
+- Features 27–29 passed PHPUnit on SQLite (120 tests, 959 assertions), the projects-module suite on isolated PostgreSQL (96 tests, 702 assertions), all 18 collaboration tests, Pint, strict TypeScript checking, and the production build. The tests cover project access and CSRF, independent run slots, saved revision reads across reconnects, storage write and commit recovery, safe Markdown previews, and attachment responses. The S3 adapter request format passed against a simulated R2 endpoint.
+- Separate desktop and 390px browser sessions with an owner and a verified collaborator exercised empty-canvas gating, shared run status and publication, chat availability while queued, safe preview rendering, the Markdown attachment, Escape focus return, reload recovery, and project isolation. The isolated browser stack used Hocuspocus, a database-backed test queue, and an SDK fake.
+- Applied the spec migration on local PostgreSQL. Specs use the snapshot disk by default and accept a private disk override through `PROJECT_SPEC_DISK`. The Compose Horizon worker mounts the local private storage directory so Laravel and the worker can share artifacts when using the local disk.
+- Verified a live spec run through Redis, Horizon, Hocuspocus, Gemini, and private local storage. The configured default model returned HTTP 503, so the local Specs worker uses Gemini 3.5 Flash-Lite through `GOOGLE_AI_SPEC_MODEL`. The retried run completed and Laravel could read the published Markdown. Exhausted overload retries now show a specific message. All 18 spec feature tests passed.
+- Features 22–26 passed PHPUnit on SQLite (103 tests, 795 assertions), the projects-module suite on isolated PostgreSQL (79 tests, 538 assertions), Pint, strict TypeScript checking, the production build, and 17 collaboration tests. The collaboration suite verifies shared notifications, all-or-nothing edits, retry and restart recovery, and protected run markers. A synthetic prompt to Gemini returned a valid canvas plan through the Laravel SDK.
+- Built the collaboration and Linux Horizon images and ran the stack with Redis, isolated PostgreSQL, and private local snapshot storage. In separate desktop and 390px Chrome sessions, an owner generated a design and a verified collaborator extended it after reloading the transcript. Both canvases and transcripts converged after persistence. Chrome also verified reduced motion, Shift+Enter, IME protection, Escape focus return, and chat isolation after switching projects. A live authenticated request without the CSRF token received HTTP 419.
+- Applied the design-run and chat migration to the local PostgreSQL database and configured the separate local design-service secret. The Linux worker supplies phpredis, PCNTL, and POSIX.
+- Repaired local design dispatch by enabling phpredis for native Windows PHP and starting Redis, Horizon, and the current collaboration service in Compose. The workspace uses port 1235 for both the browser room and Laravel's local design endpoint. Requeued the original failed run and verified one prompt, one assistant reply, and a saved graph with four nodes and three edges. The design tests now set their own collaboration URL and pass with a custom local port.
 
 - Strict TypeScript checking, the production build, and both Inertia homepage tests passed. Chrome rendered all seven primitives with a light system preference and verified the dark page, card, dialog portal, and Tailwind class merging.
 - Feature 02 passed strict TypeScript checking, the production build, Pint, and both Inertia homepage tests. Chrome verified that the sidebar leaves the canvas in place, that the tabs and dismissal work by keyboard, and that the slide respects reduced motion on a narrow viewport.

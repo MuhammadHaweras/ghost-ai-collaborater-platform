@@ -15,6 +15,8 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
+    'spec_disk' => env('PROJECT_SPEC_DISK', env('COLLABORATION_SNAPSHOT_DISK', 's3')),
+
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks
