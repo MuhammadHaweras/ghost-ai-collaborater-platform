@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Doc } from 'yjs';
 import { projectRequest } from '@/lib/project-request';
 import { isCanvasPosition, type CanvasGraph, type CanvasPosition } from '@/types/canvas';
+import type { ProjectAiSignal } from '../use-project-ai';
 import { CanvasDocument, type CanvasHistory } from './canvas-document';
 
 export type RoomStatus = 'connecting' | 'synced' | 'disconnected' | 'access-denied' | 'load-failed';
@@ -79,7 +80,7 @@ function readCursors(provider: HocuspocusProvider): RoomCursor[] {
     return cursors;
 }
 
-export function useProjectRoom(tokenUrl: string, memberId: string, memberName: string) {
+export function useProjectRoom(tokenUrl: string, memberId: string, memberName: string, onAiSignal: (signal: ProjectAiSignal) => void) {
     const [status, setStatus] = useState<RoomStatus>('connecting');
     const [saveStatus, setSaveStatus] = useState<CanvasSaveStatus>('saving');
     const [document, setDocument] = useState<CanvasDocument | null>(null);
@@ -198,6 +199,7 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
                         hasConnected = true;
                         setStatus('synced');
                         requestSaveStatus();
+                        onAiSignal('room-synced');
                     },
                     onUnsyncedChanges: ({ number }) => {
                         if (number > 0) {
@@ -209,9 +211,17 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
                         }
                     },
                     onStateless: ({ payload }) => {
+                        if (lifetime.signal.aborted || authFailure) return;
+                        if (payload === '{"type":"design-run-changed"}') {
+                            onAiSignal('design-run-changed');
+                            return;
+                        }
+                        if (payload === '{"type":"chat-messages-changed"}') {
+                            onAiSignal('chat-messages-changed');
+                            return;
+                        }
                         const message = readSaveStatus(payload);
-                        if (!message || lifetime.signal.aborted || authFailure
-                            || (message.request !== undefined && message.request !== saveStatusRequest)) return;
+                        if (!message || (message.request !== undefined && message.request !== saveStatusRequest)) return;
                         if (message.request !== undefined) awaitingSaveStatus = false;
                         if (message.revision >= (confirmedSaveStatus?.revision ?? 0)) confirmedSaveStatus = message;
                         updateSaveStatus();
@@ -254,7 +264,7 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
             provider?.destroy();
             doc.destroy();
         };
-    }, [tokenUrl, memberId, memberName]);
+    }, [tokenUrl, memberId, memberName, onAiSignal]);
 
     const publishCursor = useCallback((position: CanvasPosition | null) => {
         providerRef.current?.setAwarenessField('cursor', position);

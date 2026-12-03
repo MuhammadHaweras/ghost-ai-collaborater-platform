@@ -39,7 +39,7 @@ The target is a Laravel 13 modular monolith using `internachi/modular`, with a R
 
 - React Flow for node and edge editing, with Yjs and Hocuspocus for real-time collaboration.
 - Live cursors and presence through Yjs Awareness.
-- Canvas snapshots persisted to private Cloudflare R2.
+- Laravel Filesystem saves and restores Yjs snapshots. Deployment uses private Cloudflare R2, with a private filesystem option for local development.
 
 ### Starter System Designs
 
@@ -48,15 +48,16 @@ The target is a Laravel 13 modular monolith using `internachi/modular`, with a R
 
 ### AI Architecture Generation
 
-- The Laravel AI SDK generates a system design from a user-supplied prompt.
-- Output is structured as canvas nodes and edges written into the shared room.
-- Laravel queues run generation on Redis, with Horizon for monitoring.
+- The AI Workspace panel provides a shared AI Architect chat with starter prompts and a Specs tab with an example.
+- Design jobs use Google Gemini through the Laravel AI SDK on a Redis queue monitored by Horizon. Laravel configures the Gemini provider from `GOOGLE_AI_API_KEY` in its server environment. [Design run API](feature-specs/22-design-agent-api.md) · [Design agent](feature-specs/23-design-agent-logic.md)
+- An authorized project member submits a prompt to generate or extend the current design. Laravel validates the proposed operations, and Hocuspocus applies them to the live Yjs room. Existing clients receive the edits through the same connection they use for manual edits.
+- The project shares the run's activity, prompts, and assistant summaries. PostgreSQL stores runs and messages so the sidebar can recover them after a reload. [Shared AI activity](feature-specs/24-ai-presence-state.md) · [Chat history](feature-specs/25-sidebar-chat-feed.md) · [Functional AI chat](feature-specs/26-ai-chat-functional.md)
 
 ### Spec Generation
 
-- The current canvas graph is converted into a Markdown technical specification.
-- Markdown is written to R2. PostgreSQL stores the related spec metadata and object key.
-- Users can view and download generated specs.
+- A later feature uses the same Laravel AI SDK and Gemini configuration to convert the current graph into a Markdown technical specification.
+- Laravel will write Markdown to private R2 and store the spec metadata and object key in PostgreSQL.
+- Authorized project members will be able to view and download generated specs.
 
 ## Scope
 
@@ -68,6 +69,7 @@ The target is a Laravel 13 modular monolith using `internachi/modular`, with a R
 - Starter system design template library and import
 - Real-time shared canvas with nodes, edges, and presence
 - AI-powered architecture generation from prompts
+- Shared design run status and per-project AI Architect chat history
 - AI-powered Markdown spec generation from the canvas graph
 - PostgreSQL metadata and private R2 storage for snapshots, specs, and uploaded assets
 - Spec download

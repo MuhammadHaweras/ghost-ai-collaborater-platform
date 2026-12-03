@@ -38,6 +38,18 @@ class Project extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** @return HasMany<DesignRun, $this> */
+    public function designRuns(): HasMany
+    {
+        return $this->hasMany(DesignRun::class);
+    }
+
+    /** @return HasMany<ProjectChatMessage, $this> */
+    public function chatMessages(): HasMany
+    {
+        return $this->hasMany(ProjectChatMessage::class);
+    }
+
     /** @return HasMany<ProjectCollaborator, $this> */
     public function collaborators(): HasMany
     {

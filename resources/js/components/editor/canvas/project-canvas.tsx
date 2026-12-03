@@ -4,11 +4,12 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import '../../../../css/canvas.css';
-import { MousePointer2, Redo2, Undo2 } from 'lucide-react';
+import { LoaderCircle, MousePointer2, Redo2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_NODE_COLOR, NODE_COLORS, NODE_SHAPES, isNodeHandle, type CanvasPosition, type NodeShape } from '@/types/canvas';
 import { materializeTemplateGraph, type CanvasTemplate } from '../starter-templates';
+import type { ProjectAiSignal } from '../use-project-ai';
 import { CanvasInteractionsContext, type FlowEdge, type FlowNode } from './canvas-interactions';
 import { ConnectionEdge } from './connection-edge';
 import { ShapeNode } from './shape-node';
@@ -51,14 +52,16 @@ interface ProjectCanvasProps {
     memberName: string;
     starterTemplate: CanvasTemplate | null;
     onStarterHandled: () => void;
+    onAiSignal: (signal: ProjectAiSignal) => void;
+    aiActivity: string | null;
 }
 
 export default function ProjectCanvas(props: ProjectCanvasProps) {
     return <ReactFlowProvider><ProjectFlow {...props} /></ReactFlowProvider>;
 }
 
-function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplate, onStarterHandled }: ProjectCanvasProps) {
-    const { document, graph, history, status, saveStatus, cursors, publishCursor, retry, getSyncedDocument } = useProjectRoom(tokenUrl, memberId, memberName);
+function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplate, onStarterHandled, onAiSignal, aiActivity }: ProjectCanvasProps) {
+    const { document, graph, history, status, saveStatus, cursors, publishCursor, retry, getSyncedDocument } = useProjectRoom(tokenUrl, memberId, memberName, onAiSignal);
     const { screenToFlowPosition, fitView, getZoom, viewportInitialized } = useReactFlow<FlowNode, FlowEdge>();
     const [localNodes, setLocalNodes] = useState(() => new Map<string, LocalNode>());
     const [selectedEdges, setSelectedEdges] = useState(() => new Set<string>());
@@ -330,19 +333,27 @@ function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplate, onStarte
                     </ViewportPortal>
                 </ReactFlow>
             </CanvasInteractionsContext.Provider>
-            <div className="absolute top-3 right-3 z-[6] flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-surface-border bg-surface px-3 py-1.5 text-xs shadow-sm">
-                <span role="status" className="flex items-center gap-1.5 text-copy-secondary">
-                    <span aria-hidden="true" className={`size-1.5 rounded-full ${status === 'synced' ? 'bg-success' : status === 'access-denied' ? 'bg-error' : 'bg-warning'}`} />
-                    {statusText[status]}
-                    {starterTemplate && status !== 'access-denied' && <span>· {starterTemplate.name} pending</span>}
-                </span>
-                {status !== 'access-denied' && status !== 'load-failed' && (
-                    <span role="status" className={saveStatus === 'failed' ? 'text-error' : 'text-copy-muted'}>
-                        {saveStatusText[saveStatus]}
+            <div className="absolute top-3 right-3 z-[6] flex max-w-[calc(100%-1.5rem)] flex-col items-end gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-surface-border bg-surface px-3 py-1.5 text-xs shadow-sm">
+                    <span role="status" className="flex items-center gap-1.5 text-copy-secondary">
+                        <span aria-hidden="true" className={`size-1.5 rounded-full ${status === 'synced' ? 'bg-success' : status === 'access-denied' ? 'bg-error' : 'bg-warning'}`} />
+                        {statusText[status]}
+                        {starterTemplate && status !== 'access-denied' && <span>· {starterTemplate.name} pending</span>}
                     </span>
+                    {status !== 'access-denied' && status !== 'load-failed' && (
+                        <span role="status" className={saveStatus === 'failed' ? 'text-error' : 'text-copy-muted'}>
+                            {saveStatusText[saveStatus]}
+                        </span>
+                    )}
+                    {(status === 'disconnected' || status === 'access-denied' || status === 'load-failed')
+                        && <Button type="button" variant="ghost" size="xs" className="h-5 px-1.5" onClick={retry}>Retry</Button>}
+                </div>
+                {aiActivity && (
+                    <div role="status" className="flex items-center gap-1.5 rounded-xl border border-surface-border bg-surface px-2.5 py-1.5 text-xs text-ai-text shadow-sm">
+                        <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
+                        {aiActivity}
+                    </div>
                 )}
-                {(status === 'disconnected' || status === 'access-denied' || status === 'load-failed')
-                    && <Button type="button" variant="ghost" size="xs" className="h-5 px-1.5" onClick={retry}>Retry</Button>}
             </div>
             <ShapePanel enabled={canEdit} dragImage={dragImage} onDragShape={previewShape} onDragShapeEnd={clearDrag} />
             <canvas ref={dragImage} width={1} height={1} aria-hidden="true" className="pointer-events-none fixed top-0 left-0" />

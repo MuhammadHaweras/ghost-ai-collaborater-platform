@@ -1,8 +1,8 @@
 import { Head } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
-import { Suspense, lazy, useId, useRef, useState } from 'react';
-import { EditorAiPanel } from '@/components/editor/editor-ai-panel';
+import { useId, useRef, useState } from 'react';
 import { EditorNavbar } from '@/components/editor/editor-navbar';
+import { ProjectAiWorkspace, type ProjectWorkspaceUrls } from '@/components/editor/project-ai-workspace';
 import { ProjectDialog } from '@/components/editor/project-dialog';
 import { ProjectSidebar } from '@/components/editor/project-sidebar';
 import { ShareDialog } from '@/components/editor/share-dialog';
@@ -10,13 +10,11 @@ import { useProjectDialogs, type EditorProject } from '@/components/editor/use-p
 import { Button } from '@/components/ui/button';
 import type { AuthenticatedPageProps } from '@/types/auth';
 
-const ProjectCanvas = lazy(() => import('@/components/editor/canvas/project-canvas'));
-
 interface EditorProps extends AuthenticatedPageProps {
     projects: EditorProject[];
     sharedProjects: EditorProject[];
     activeProject: EditorProject | null;
-    workspace: { collaboratorsUrl: string; roomTokenUrl: string; memberId: string } | null;
+    workspace: ProjectWorkspaceUrls | null;
 }
 
 export default function Editor({ auth, projects, sharedProjects, activeProject, workspace }: EditorProps) {
@@ -90,16 +88,16 @@ export default function Editor({ auth, projects, sharedProjects, activeProject, 
                     onOpenDialog={projectDialogs.open}
                 />
                 {activeProject && workspace ? (
-                    <Suspense fallback={<main aria-label="Editor canvas" className="h-full bg-base" aria-busy="true" />}>
-                        <ProjectCanvas
-                            key={activeProject.id}
-                            tokenUrl={workspace.roomTokenUrl}
-                            memberId={workspace.memberId}
-                            memberName={auth.user.name}
-                            starterTemplate={projectDialogs.pendingTemplate}
-                            onStarterHandled={projectDialogs.clearPendingTemplate}
-                        />
-                    </Suspense>
+                    <ProjectAiWorkspace
+                        key={activeProject.id}
+                        workspace={workspace}
+                        memberName={auth.user.name}
+                        starterTemplate={projectDialogs.pendingTemplate}
+                        onStarterHandled={projectDialogs.clearPendingTemplate}
+                        panelId={aiPanelId}
+                        isPanelOpen={isAiPanelOpen}
+                        onClosePanel={closeAiPanel}
+                    />
                 ) : (
                     <main aria-label="Project picker" className="grid h-full place-items-center overflow-y-auto px-6 py-8 text-center">
                         <div className="flex max-w-2xl flex-col items-center gap-3">
@@ -111,9 +109,6 @@ export default function Editor({ auth, projects, sharedProjects, activeProject, 
                             </Button>
                         </div>
                     </main>
-                )}
-                {activeProject && workspace && (
-                    <EditorAiPanel key={activeProject.id} id={aiPanelId} isOpen={isAiPanelOpen} onClose={closeAiPanel} />
                 )}
             </div>
             <ProjectDialog state={projectDialogs} onTriggerRemoved={() => toggleButtonRef.current?.focus()} />

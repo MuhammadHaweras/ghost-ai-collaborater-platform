@@ -2,9 +2,11 @@
 
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
+use Modules\Projects\Http\Controllers\ProjectAiChatController;
 use Modules\Projects\Http\Controllers\ProjectCanvasSnapshotController;
 use Modules\Projects\Http\Controllers\ProjectCollaboratorController;
 use Modules\Projects\Http\Controllers\ProjectController;
+use Modules\Projects\Http\Controllers\ProjectDesignRunController;
 use Modules\Projects\Http\Controllers\ProjectRoomTokenController;
 use Modules\Projects\Http\Middleware\AuthenticateCollaborationService;
 use Modules\Projects\Models\Project;
@@ -26,5 +28,8 @@ Route::middleware(['web', 'auth'])->prefix('projects')->name('projects.')->group
     Route::post('/{project}/collaborators', [ProjectCollaboratorController::class, 'store'])->name('collaborators.store')->can('manageCollaborators', 'project');
     Route::delete('/{project}/collaborators/{collaborator}', [ProjectCollaboratorController::class, 'destroy'])
         ->whereNumber('collaborator')->name('collaborators.destroy')->can('manageCollaborators', 'project');
+    Route::post('/{project}/design-runs', [ProjectDesignRunController::class, 'store'])->name('design-runs.store')->can('view', 'project');
+    Route::get('/{project}/design-runs/current', [ProjectDesignRunController::class, 'current'])->name('design-runs.current')->can('view', 'project');
+    Route::get('/{project}/ai-chat/messages', [ProjectAiChatController::class, 'index'])->name('ai-chat.index')->can('view', 'project');
     Route::post('/{project}/room-token', ProjectRoomTokenController::class)->name('room-token')->can('view', 'project');
 });

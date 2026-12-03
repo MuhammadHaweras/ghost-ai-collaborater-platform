@@ -5,4 +5,8 @@
 !app-modules/projects/
 !app-modules/projects/collaboration/
 !app-modules/projects/collaboration/Dockerfile
-!app-modules/projects/collaboration/server.mjs
+!app-modules/projects/collaboration/*.mjs
+!resources/
+!resources/js/
+!resources/js/types/
+!resources/js/types/canvas.ts
