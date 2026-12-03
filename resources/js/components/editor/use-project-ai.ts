@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { projectRequest } from '@/lib/project-request';
 
-export type ProjectAiSignal = 'design-run-changed' | 'chat-messages-changed' | 'room-synced';
+export type ProjectAiSignal = 'design-run-changed' | 'chat-messages-changed' | 'spec-run-changed' | 'specs-changed' | 'room-synced';
 type RunStatus = 'queued' | 'running' | 'completed' | 'failed';
 type RunPhase = 'queued' | 'reading' | 'generating' | 'applying' | 'saving' | 'completed' | 'failed';
 
@@ -202,8 +202,8 @@ export function useProjectAi({ designRunsUrl, currentDesignRunUrl, chatMessagesU
     }, [active, isPanelOpen]);
 
     const receiveRoomSignal = useCallback((signal: ProjectAiSignal) => {
-        if (signal !== 'chat-messages-changed') void requests.current?.refreshRun();
-        if (signal !== 'design-run-changed') void requests.current?.refreshChat();
+        if (signal === 'room-synced' || signal === 'design-run-changed') void requests.current?.refreshRun();
+        if (signal === 'room-synced' || signal === 'chat-messages-changed') void requests.current?.refreshChat();
     }, []);
 
     async function submit(prompt: string, requestId: string): Promise<string | null> {

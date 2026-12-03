@@ -44,6 +44,18 @@ class Project extends Model
         return $this->hasMany(DesignRun::class);
     }
 
+    /** @return HasMany<SpecRun, $this> */
+    public function specRuns(): HasMany
+    {
+        return $this->hasMany(SpecRun::class);
+    }
+
+    /** @return HasMany<ProjectSpec, $this> */
+    public function specs(): HasMany
+    {
+        return $this->hasMany(ProjectSpec::class);
+    }
+
     /** @return HasMany<ProjectChatMessage, $this> */
     public function chatMessages(): HasMany
     {

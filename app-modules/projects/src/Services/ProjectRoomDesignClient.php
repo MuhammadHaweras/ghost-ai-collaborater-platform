@@ -13,12 +13,33 @@ class ProjectRoomDesignClient
     /** @return array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>} */
     public function graph(int $projectId): array
     {
-        $graph = $this->request($projectId)->get('graph')->throw()->json();
+        return $this->readGraph($this->request($projectId)->get('graph')->throw()->json());
+    }
+
+    /** @return array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}|null */
+    public function savedGraph(int $projectId): ?array
+    {
+        $response = $this->request($projectId)->get('graph', ['saved' => '1']);
+        if ($response->conflict()) {
+            return null;
+        }
+
+        $graph = $response->throw()->json();
+        if (! is_int($graph['revision'] ?? null) || $graph['revision'] < 0) {
+            throw new RuntimeException('Invalid saved revision from the collaboration service.');
+        }
+
+        return $this->readGraph($graph);
+    }
+
+    /** @return array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>} */
+    private function readGraph(mixed $graph): array
+    {
         if (! is_array($graph) || ! is_array($graph['nodes'] ?? null) || ! is_array($graph['edges'] ?? null)) {
             throw new RuntimeException('Invalid graph response from the collaboration service.');
         }
 
-        return $graph;
+        return ['nodes' => $graph['nodes'], 'edges' => $graph['edges']];
     }
 
     public function status(int $projectId, int $runId): string

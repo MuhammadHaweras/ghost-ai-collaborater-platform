@@ -1,11 +1,12 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useCallback, useState } from 'react';
 import { EditorAiPanel } from './editor-ai-panel';
 import type { CanvasTemplate } from './starter-templates';
-import { useProjectAi, type ProjectAiUrls } from './use-project-ai';
+import { useProjectAi, type ProjectAiSignal, type ProjectAiUrls } from './use-project-ai';
+import { useProjectSpecs, type ProjectSpecUrls, type SpecCanvasAvailability } from './use-project-specs';
 
 const ProjectCanvas = lazy(() => import('./canvas/project-canvas'));
 
-export interface ProjectWorkspaceUrls extends ProjectAiUrls {
+export interface ProjectWorkspaceUrls extends ProjectAiUrls, ProjectSpecUrls {
     collaboratorsUrl: string;
     roomTokenUrl: string;
     memberId: string;
@@ -25,6 +26,14 @@ export function ProjectAiWorkspace({
     workspace, memberName, starterTemplate, onStarterHandled, panelId, isPanelOpen, onClosePanel,
 }: ProjectAiWorkspaceProps) {
     const ai = useProjectAi(workspace, isPanelOpen);
+    const specs = useProjectSpecs(workspace);
+    const [specAvailability, setSpecAvailability] = useState<SpecCanvasAvailability>('connecting');
+    const receiveAiSignal = ai.receiveRoomSignal;
+    const receiveSpecSignal = specs.receiveRoomSignal;
+    const receiveRoomSignal = useCallback((signal: ProjectAiSignal) => {
+        receiveAiSignal(signal);
+        receiveSpecSignal(signal);
+    }, [receiveAiSignal, receiveSpecSignal]);
 
     return (
         <>
@@ -35,11 +44,13 @@ export function ProjectAiWorkspace({
                     memberName={memberName}
                     starterTemplate={starterTemplate}
                     onStarterHandled={onStarterHandled}
-                    onAiSignal={ai.receiveRoomSignal}
+                    onAiSignal={receiveRoomSignal}
                     aiActivity={ai.active ? ai.phaseText : null}
+                    onSpecAvailabilityChange={setSpecAvailability}
                 />
             </Suspense>
-            <EditorAiPanel id={panelId} isOpen={isPanelOpen} onClose={onClosePanel} ai={ai} />
+            <EditorAiPanel id={panelId} isOpen={isPanelOpen} onClose={onClosePanel} ai={ai}
+                specs={specs} specAvailability={specAvailability} />
         </>
     );
 }

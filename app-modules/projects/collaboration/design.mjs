@@ -5,7 +5,7 @@ import { isCanvasPosition, isNodeColor, isNodeHandle, isNodeShape } from '../../
 
 export const DESIGN_MARKERS = 'design-applied-runs';
 
-const eventTypes = new Set(['design-run-changed', 'chat-messages-changed']);
+const eventTypes = new Set(['design-run-changed', 'chat-messages-changed', 'spec-run-changed', 'specs-changed']);
 const text = (value) => typeof value === 'string' && Array.from(value).length <= 255;
 const coordinate = (value) => Number.isFinite(value) && Math.abs(value) <= 50_000;
 const dimension = (value) => Number.isFinite(value) && value >= 24 && value <= 2000;
@@ -210,10 +210,10 @@ export function designRequestHandler(secret, rooms) {
     }
 
     return async ({ instance, request, response }) => {
-        const match = /^\/internal\/projects\/([1-9]\d{0,18})\/design\/(graph|events|runs\/([1-9]\d{0,18}))$/.exec(request.url);
+        const match = /^\/internal\/projects\/([1-9]\d{0,18})\/design\/(graph(\?saved=1)?|events|runs\/([1-9]\d{0,18}))$/.exec(request.url);
         if (!match) return;
 
-        const [, projectId, endpoint, runId] = match;
+        const [, projectId, endpoint, saved, runId] = match;
         const name = 'project:' + projectId;
         try {
             requireCondition(authorized(secret, request.headers.authorization), 401);
@@ -230,9 +230,14 @@ export function designRequestHandler(secret, rooms) {
                 const body = request.method === 'POST' ? await readBody(request) : null;
                 const direct = await instance.openDirectConnection(name);
                 try {
-                    if (endpoint === 'graph') {
+                    if (endpoint === 'graph' || saved) {
+                        const room = rooms.get(direct.document);
+                        requireCondition(!saved || room.revision === room.savedRevision, 409);
                         const { nodes, edges } = readGraph(direct.document);
-                        json(response, 200, { nodes: [...nodes.values()], edges: [...edges.values()] });
+                        json(response, 200, {
+                            nodes: [...nodes.values()], edges: [...edges.values()],
+                            ...(saved && { revision: room.savedRevision }),
+                        });
                     } else {
                         const markers = direct.document.getMap(DESIGN_MARKERS);
                         if (body && !markers.has(runId)) {

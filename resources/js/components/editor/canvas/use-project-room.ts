@@ -29,6 +29,10 @@ interface RoomCursor {
 }
 
 const emptyGraph: CanvasGraph = { nodes: [], edges: [] };
+const aiEvents = new Map<string, ProjectAiSignal>(
+    (['design-run-changed', 'chat-messages-changed', 'spec-run-changed', 'specs-changed'] as const)
+        .map((type) => [JSON.stringify({ type }), type]),
+);
 class AccessDenied extends Error {}
 
 function readSaveStatus(payload: string): SaveStatusMessage | null {
@@ -212,12 +216,9 @@ export function useProjectRoom(tokenUrl: string, memberId: string, memberName: s
                     },
                     onStateless: ({ payload }) => {
                         if (lifetime.signal.aborted || authFailure) return;
-                        if (payload === '{"type":"design-run-changed"}') {
-                            onAiSignal('design-run-changed');
-                            return;
-                        }
-                        if (payload === '{"type":"chat-messages-changed"}') {
-                            onAiSignal('chat-messages-changed');
+                        const aiEvent = aiEvents.get(payload);
+                        if (aiEvent) {
+                            onAiSignal(aiEvent);
                             return;
                         }
                         const message = readSaveStatus(payload);

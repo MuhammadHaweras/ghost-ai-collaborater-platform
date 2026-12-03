@@ -3,6 +3,8 @@
 return [
     'default' => 'gemini',
 
+    'spec_model' => env('GOOGLE_AI_SPEC_MODEL'),
+
     'providers' => [
         'gemini' => [
             'driver' => 'gemini',

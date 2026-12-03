@@ -61,8 +61,11 @@
 
 ### Spec Generation
 
-- Use the current canvas graph and project context as input to a queued Laravel AI SDK job with the same Gemini provider configuration.
-- Write the generated Markdown to R2 and link its object key to the project in PostgreSQL.
+- Spec generation uses the configured Gemini provider and accepts a model override through `GOOGLE_AI_SPEC_MODEL`. It uses Gemini's configured default model when the override is unset.
+
+- Use a separate project-scoped spec run on the existing Redis AI queue. Hocuspocus supplies the graph only when its current revision matches the last durable snapshot acknowledgement. The worker stages its captured input in private storage so retries use the same graph and bounded chat context.
+- Reserve the artifact ID on the run. A retry can verify the Markdown already written at its private object key. PostgreSQL publishes artifact metadata and completes the run in one transaction.
+- Laravel authorizes all list, preview, and download requests. The signed room connection carries spec run and publication signals so clients can refresh the authorized endpoints.
 
 ## Invariants
 

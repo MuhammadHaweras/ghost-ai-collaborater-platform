@@ -5,11 +5,12 @@ import {
 import '@xyflow/react/dist/style.css';
 import '../../../../css/canvas.css';
 import { LoaderCircle, MousePointer2, Redo2, Undo2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_NODE_COLOR, NODE_COLORS, NODE_SHAPES, isNodeHandle, type CanvasPosition, type NodeShape } from '@/types/canvas';
 import { materializeTemplateGraph, type CanvasTemplate } from '../starter-templates';
 import type { ProjectAiSignal } from '../use-project-ai';
+import type { SpecCanvasAvailability } from '../use-project-specs';
 import { CanvasInteractionsContext, type FlowEdge, type FlowNode } from './canvas-interactions';
 import { ConnectionEdge } from './connection-edge';
 import { ShapeNode } from './shape-node';
@@ -54,13 +55,14 @@ interface ProjectCanvasProps {
     onStarterHandled: () => void;
     onAiSignal: (signal: ProjectAiSignal) => void;
     aiActivity: string | null;
+    onSpecAvailabilityChange: (availability: SpecCanvasAvailability) => void;
 }
 
 export default function ProjectCanvas(props: ProjectCanvasProps) {
     return <ReactFlowProvider><ProjectFlow {...props} /></ReactFlowProvider>;
 }
 
-function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplate, onStarterHandled, onAiSignal, aiActivity }: ProjectCanvasProps) {
+function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplate, onStarterHandled, onAiSignal, aiActivity, onSpecAvailabilityChange }: ProjectCanvasProps) {
     const { document, graph, history, status, saveStatus, cursors, publishCursor, retry, getSyncedDocument } = useProjectRoom(tokenUrl, memberId, memberName, onAiSignal);
     const { screenToFlowPosition, fitView, getZoom, viewportInitialized } = useReactFlow<FlowNode, FlowEdge>();
     const [localNodes, setLocalNodes] = useState(() => new Map<string, LocalNode>());
@@ -73,6 +75,14 @@ function ProjectFlow({ tokenUrl, memberId, memberName, starterTemplate, onStarte
     const cursorPosition = useRef<CanvasPosition | null>(null);
     const hasFit = useRef(false);
     const canEdit = status === 'synced' && document !== null;
+    const hasNodes = graph.nodes.length > 0;
+
+    useLayoutEffect(() => {
+        if (status === 'connecting') onSpecAvailabilityChange('connecting');
+        else if (status !== 'synced') onSpecAvailabilityChange('unavailable');
+        else if (saveStatus !== 'saved') onSpecAvailabilityChange(saveStatus);
+        else onSpecAvailabilityChange(hasNodes ? 'ready' : 'empty');
+    }, [status, saveStatus, hasNodes, onSpecAvailabilityChange]);
 
     const nodes = useMemo<FlowNode[]>(() => graph.nodes.map((node) => {
         const local = localNodes.get(node.id);

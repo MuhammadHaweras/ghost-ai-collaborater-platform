@@ -48,16 +48,16 @@ The target is a Laravel 13 modular monolith using `internachi/modular`, with a R
 
 ### AI Architecture Generation
 
-- The AI Workspace panel provides a shared AI Architect chat with starter prompts and a Specs tab with an example.
+- The AI Workspace panel provides a shared AI Architect chat with starter prompts and a Specs tab for generated Markdown specifications.
 - Design jobs use Google Gemini through the Laravel AI SDK on a Redis queue monitored by Horizon. Laravel configures the Gemini provider from `GOOGLE_AI_API_KEY` in its server environment. [Design run API](feature-specs/22-design-agent-api.md) · [Design agent](feature-specs/23-design-agent-logic.md)
 - An authorized project member submits a prompt to generate or extend the current design. Laravel validates the proposed operations, and Hocuspocus applies them to the live Yjs room. Existing clients receive the edits through the same connection they use for manual edits.
 - The project shares the run's activity, prompts, and assistant summaries. PostgreSQL stores runs and messages so the sidebar can recover them after a reload. [Shared AI activity](feature-specs/24-ai-presence-state.md) · [Chat history](feature-specs/25-sidebar-chat-feed.md) · [Functional AI chat](feature-specs/26-ai-chat-functional.md)
 
 ### Spec Generation
 
-- A later feature uses the same Laravel AI SDK and Gemini configuration to convert the current graph into a Markdown technical specification.
-- Laravel will write Markdown to private R2 and store the spec metadata and object key in PostgreSQL.
-- Authorized project members will be able to view and download generated specs.
+- Authorized project members can generate a Markdown technical specification from the saved graph. The queued worker uses the same Laravel AI SDK and Gemini configuration as design jobs. [Spec generation flow](feature-specs/27-spec-generation-flow.md)
+- Laravel writes Markdown to private R2, or a private local disk in development, and stores the spec metadata and object key in PostgreSQL. [Spec persistence and downloads](feature-specs/28-spec-persistence-download.md)
+- Members can follow the shared run, browse published specs, preview Markdown, and download the original file from the Specs tab. [Specs tab integration](feature-specs/29-spec-ui-integration.md)
 
 ## Scope
 

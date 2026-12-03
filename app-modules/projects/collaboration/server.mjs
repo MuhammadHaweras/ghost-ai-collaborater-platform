@@ -107,9 +107,14 @@ export function createCollaborationServer({
                 });
             }
 
-            rooms.set(document, {
+            const room = {
                 revision: 0, savedRevision: 0, status: 'saved', retryTimer: null, failures: 0,
                 savedRuns: new Set(document.getMap(DESIGN_MARKERS).keys()),
+            };
+            rooms.set(document, room);
+            document.on('update', () => {
+                room.revision += 1;
+                if (!room.retryTimer) setSaveStatus(document, room, 'saving');
             });
         },
         async connected({ connection }) {
@@ -118,11 +123,6 @@ export function createCollaborationServer({
         async onStateless({ connection, payload }) {
             const match = /^canvas-save-status:([1-9]\d{0,14})$/.exec(payload);
             if (match) connection.sendStateless(statusMessage(rooms.get(connection.document), Number(match[1])));
-        },
-        async onChange({ document }) {
-            const room = rooms.get(document);
-            room.revision += 1;
-            if (!room.retryTimer) setSaveStatus(document, room, 'saving');
         },
         async onStoreDocument(payload) {
             const { documentName, document, instance } = payload;

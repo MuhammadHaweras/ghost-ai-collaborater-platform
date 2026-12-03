@@ -48,6 +48,8 @@ services:
         condition: service_healthy
       collaboration:
         condition: service_started
+    volumes:
+      - ./storage/app/private:/app/storage/app/private
     stop_grace_period: 145s
     restart: unless-stopped
 

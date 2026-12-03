@@ -1,17 +1,20 @@
-import { ArrowRight, ArrowUp, Bot, Download, FileText, LoaderCircle, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, Bot, LoaderCircle, X } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { ProjectSpecsPanel } from './project-specs-panel';
 import type { ProjectChatMessage, useProjectAi } from './use-project-ai';
+import type { SpecCanvasAvailability, useProjectSpecs } from './use-project-specs';
 
 interface EditorAiPanelProps {
     id: string;
     isOpen: boolean;
     onClose: () => void;
     ai: ReturnType<typeof useProjectAi>;
+    specs: ReturnType<typeof useProjectSpecs>;
+    specAvailability: SpecCanvasAvailability;
 }
 
 const starterPrompts = [
@@ -42,11 +45,10 @@ function MessageBubble({ message }: { message: ProjectChatMessage }) {
     );
 }
 
-export function EditorAiPanel({ id, isOpen, onClose, ai }: EditorAiPanelProps) {
+export function EditorAiPanel({ id, isOpen, onClose, ai, specs, specAvailability }: EditorAiPanelProps) {
     const titleId = useId();
     const composerId = useId();
     const statusId = useId();
-    const specsHintId = useId();
     const panelRef = useRef<HTMLElement>(null);
     const closeButtonRef = useRef<HTMLButtonElement>(null);
     const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -242,27 +244,8 @@ export function EditorAiPanel({ id, isOpen, onClose, ai }: EditorAiPanelProps) {
                     </div>
                 </TabsContent>
 
-                <TabsContent value="specs" className="min-h-0 space-y-3 overflow-y-auto overscroll-contain py-2">
-                    <Button type="button" disabled aria-describedby={specsHintId} className="bg-ai text-copy-primary">
-                        Generate Spec
-                    </Button>
-                    <p id={specsHintId} className="text-xs leading-relaxed text-copy-muted">Spec generation and downloads will be available in a later feature.</p>
-                    <Card className="gap-3 rounded-2xl border-surface-border bg-elevated py-4">
-                        <CardHeader className="gap-1 px-3">
-                            <p className="text-xs font-medium text-ai-text">Example spec</p>
-                            <CardTitle className="flex items-center gap-2 text-sm text-copy-primary">
-                                <FileText className="size-4 shrink-0" aria-hidden="true" />
-                                CI/CD Pipeline
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-3 px-3">
-                            <pre className="rounded-xl bg-base p-2 font-mono text-xs leading-relaxed text-copy-muted wrap-anywhere whitespace-pre-wrap">{'## Deployment\nBuild and test each commit. Deploy the verified image to staging before production.'}</pre>
-                            <Button type="button" variant="outline" size="sm" disabled aria-describedby={specsHintId}>
-                                <Download aria-hidden="true" />
-                                Download
-                            </Button>
-                        </CardContent>
-                    </Card>
+                <TabsContent value="specs" className="min-h-0 data-[state=active]:flex data-[state=active]:flex-col">
+                    <ProjectSpecsPanel isVisible={isOpen && tab === 'specs'} availability={specAvailability} specs={specs} />
                 </TabsContent>
             </Tabs>
         </aside>

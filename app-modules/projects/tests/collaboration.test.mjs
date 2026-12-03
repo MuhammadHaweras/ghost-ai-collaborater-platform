@@ -204,7 +204,7 @@ test('a failed write keeps its document alive for retry after the last client le
 
 test('shutdown flushes starter graph edits and a restart restores deletions for fresh and reconnecting clients', { timeout: 15000 }, async (t) => {
     const name = 'project:604';
-    const active = makeCollaboration({ debounce: 2000 });
+    const active = makeCollaboration({ debounce: 2000, maxDebounce: 2000 });
     await active.listen();
     t.after(() => active.destroy());
     const port = active.address.port;
@@ -533,16 +533,63 @@ test('design signals reach only authorized connections in the same room and carr
     const other = connect(t, 'project:702');
     await eventually(() => [owner, member, other].every(({ provider }) => provider.synced), 'fixtures join their rooms');
 
-    const types = ['design-run-changed', 'chat-messages-changed'];
+    const types = ['design-run-changed', 'chat-messages-changed', 'spec-run-changed', 'specs-changed'];
     assert.equal((await designRequest(name, 'events', { types }, secret)).status, 401);
     assert.equal((await designRequest(name, 'events', { types: ['invalid-event'] })).status, 422);
     assert.equal((await designRequest(name, 'events', { types, prompt: 'private' })).status, 204);
     for (const client of [owner, member]) {
-        await eventually(() => client.saveStates.some(({ type }) => type === types[1]), 'both signals reached the member');
+        await eventually(() => client.saveStates.some(({ type }) => type === types.at(-1)), 'all signals reached the member');
         assert.deepEqual(client.saveStates.filter(({ type }) => types.includes(type)), types.map((type) => ({ type })));
     }
     assert.equal(other.saveStates.some(({ type }) => types.includes(type)), false);
     assert.equal(writes.has(name), false);
+});
+
+test('saved graph reads reject dirty revisions and recover through a snapshot-backed room load', { timeout: 12000 }, async (t) => {
+    const name = 'project:708';
+    const firstWrite = Promise.withResolvers();
+    const latestWrite = Promise.withResolvers();
+    onWrite.set(name, (attempt) => attempt === 1 ? firstWrite.promise : latestWrite.promise);
+    t.after(() => { firstWrite.resolve(204); latestWrite.resolve(204); onWrite.delete(name); });
+
+    const owner = connect(t, name);
+    const member = connect(t, name);
+    await eventually(() => owner.provider.synced && member.provider.synced, 'both members join');
+    assert.equal((await designRequest(name, 'graph?saved=1', null, secret)).status, 401);
+    assert.deepEqual(await designRequest(name, 'graph?saved=1'), { status: 200, body: { nodes: [], edges: [], revision: 0 } });
+
+    const service = node();
+    owner.canvas.addNode(service);
+    await eventually(() => writes.get(name)?.length === 1 && member.canvas.snapshot().nodes.length === 1, 'first snapshot is pending');
+    const database = node();
+    member.canvas.addNode(database);
+    await eventually(() => owner.canvas.snapshot().nodes.length === 2, 'a newer edit reaches the room');
+    assert.equal((await designRequest(name, 'graph?saved=1')).status, 409);
+    assert.equal((await designRequest(name, 'graph')).body.nodes.length, 2);
+
+    firstWrite.resolve(204);
+    await eventually(() => writes.get(name)?.length === 2, 'the first acknowledgement leaves the newer revision pending');
+    assert.equal((await designRequest(name, 'graph?saved=1')).status, 409);
+
+    latestWrite.resolve(204);
+    await eventually(() => owner.saveStates.at(-1)?.state === 'saved', 'the latest revision is durable');
+    const captured = await designRequest(name, 'graph?saved=1');
+    assert.equal(captured.status, 200);
+    assert.deepEqual(new Set(captured.body.nodes.map(({ id }) => id)), new Set([service.id, database.id]));
+    assert.equal(writes.get(name).length, 2);
+
+    owner.close();
+    member.close();
+    const restored = makeCollaboration();
+    await restored.listen();
+    t.after(() => restored.destroy());
+    const reloaded = await designRequest(name, 'graph?saved=1', null, designSecret, restored);
+    assert.equal(reloaded.status, 200);
+    assert.equal(reloaded.body.revision, 0);
+    assert.deepEqual(reloaded.body.edges, captured.body.edges);
+    assert.deepEqual(new Map(reloaded.body.nodes.map((value) => [value.id, value])),
+        new Map(captured.body.nodes.map((value) => [value.id, value])));
+    assert.equal(writes.get(name).length, 2, 'reading a saved graph never changes the snapshot');
 });
 
 test('a design transaction reaches both clients and reports saved only after its snapshot succeeds', { timeout: 10000 }, async (t) => {
