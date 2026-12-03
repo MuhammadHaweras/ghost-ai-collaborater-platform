@@ -21,6 +21,7 @@ Update this file whenever the current phase, active feature, or implementation s
 - Auth and profile fields use the theme's light primary text for entered and autofilled values. Each password field starts masked and has an independent show/hide button.
 
 - Added Google and GitHub sign-in and registration through Socialite. Members can connect a matching provider account from profile settings. Linked accounts continue to work after an email change.
+- Added inline Google and GitHub SVG logos to the shared social buttons on sign-in, registration, and profile settings.
 - Added profile success and error toasts and a hand cursor for clickable buttons. Profile settings saves email changes directly.
 - Added the Feature 04 editor home and Create Project dialog. Both New Project buttons open the same form with a live slug preview.
 - Added owner-only rename and delete actions to the Projects sidebar. Rename starts with the current name and supports Enter. Delete requires confirmation. On mobile, tapping the backdrop dismisses the sidebar.
@@ -44,6 +45,7 @@ Update this file whenever the current phase, active feature, or implementation s
 - Implemented [Feature 27](feature-specs/27-spec-generation-flow.md). A project-scoped Redis job generates Markdown from a durably acknowledged canvas revision and a bounded slice of persisted chat. The project shares spec run activity separately from design runs.
 - Implemented [Feature 28](feature-specs/28-spec-persistence-download.md). Laravel publishes spec metadata and completes the run together after confirming the private Markdown write. Project members can page through published specs, preview them, and download them.
 - Implemented [Feature 29](feature-specs/29-spec-ui-integration.md). The Specs tab uses canvas save state, the existing signed room connection, and the authorized Laravel routes for generation, status, preview, and download.
+- Added a single-host production Compose stack with HTTPS, database migrations at startup, persistent PostgreSQL and Redis volumes, and private artifact storage shared by Laravel and Horizon. Hocuspocus uses an internal snapshot endpoint and receives browser WebSocket connections through Caddy.
 
 ## In Progress
 
@@ -68,6 +70,7 @@ Update this file whenever the current phase, active feature, or implementation s
 
 ## Session Notes
 
+- Built and ran the five-service production Compose stack locally on amd64. PostgreSQL migrations and Horizon startup passed. Caddy served the HTTPS login page and bundled JavaScript, rejected public access to the snapshot endpoint, and upgraded the collaboration WebSocket. Laravel and Horizon both had write access to the private volume. The image excluded local environment, SQLite, and Vite dev-server files. PHPUnit passed 121 tests and all 18 collaboration tests passed. Public DNS, production TLS, Arm64 runtime, and live integrations remain to be verified on the deployment host.
 - Features 27–29 passed PHPUnit on SQLite (120 tests, 959 assertions), the projects-module suite on isolated PostgreSQL (96 tests, 702 assertions), all 18 collaboration tests, Pint, strict TypeScript checking, and the production build. The tests cover project access and CSRF, independent run slots, saved revision reads across reconnects, storage write and commit recovery, safe Markdown previews, and attachment responses. The S3 adapter request format passed against a simulated R2 endpoint.
 - Separate desktop and 390px browser sessions with an owner and a verified collaborator exercised empty-canvas gating, shared run status and publication, chat availability while queued, safe preview rendering, the Markdown attachment, Escape focus return, reload recovery, and project isolation. The isolated browser stack used Hocuspocus, a database-backed test queue, and an SDK fake.
 - Applied the spec migration on local PostgreSQL. Specs use the snapshot disk by default and accept a private disk override through `PROJECT_SPEC_DISK`. The Compose Horizon worker mounts the local private storage directory so Laravel and the worker can share artifacts when using the local disk.

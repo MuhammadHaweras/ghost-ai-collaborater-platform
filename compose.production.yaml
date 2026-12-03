@@ -1,0 +1,142 @@
+name: ghost-ai-production
+
+x-laravel-environment: &laravel-environment
+  APP_NAME: ${APP_NAME:-Ghost AI}
+  APP_ENV: production
+  APP_DEBUG: 'false'
+  APP_KEY: ${APP_KEY:?Set APP_KEY in .env.production}
+  APP_URL: https://${APP_DOMAIN:?Set APP_DOMAIN in .env.production}
+  LOG_CHANNEL: stderr
+  TELESCOPE_ENABLED: 'false'
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_DATABASE: ghost_ai
+  DB_USERNAME: ghost_ai
+  DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.production}
+  SESSION_DRIVER: database
+  SESSION_SECURE_COOKIE: 'true'
+  CACHE_STORE: database
+  QUEUE_CONNECTION: redis
+  REDIS_CLIENT: phpredis
+  REDIS_HOST: redis
+  GOOGLE_AI_API_KEY: ${GOOGLE_AI_API_KEY:-}
+  GOOGLE_AI_DESIGN_MODEL: ${GOOGLE_AI_DESIGN_MODEL:-gemini-3.1-flash-lite}
+  GOOGLE_AI_SPEC_MODEL: ${GOOGLE_AI_SPEC_MODEL:-gemini-3.5-flash-lite}
+  COLLABORATION_URL: wss://${APP_DOMAIN}/collaboration
+  COLLABORATION_DESIGN_URL: http://collaboration:1234
+  COLLABORATION_SECRET: ${COLLABORATION_SECRET:?Set COLLABORATION_SECRET in .env.production}
+  COLLABORATION_SNAPSHOT_SECRET: ${COLLABORATION_SNAPSHOT_SECRET:?Set COLLABORATION_SNAPSHOT_SECRET in .env.production}
+  COLLABORATION_DESIGN_SECRET: ${COLLABORATION_DESIGN_SECRET:?Set COLLABORATION_DESIGN_SECRET in .env.production}
+  COLLABORATION_SNAPSHOT_DISK: ${COLLABORATION_SNAPSHOT_DISK:-local}
+  PROJECT_SPEC_DISK: ${PROJECT_SPEC_DISK:-local}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-auto}
+  AWS_BUCKET: ${AWS_BUCKET:-}
+  AWS_ENDPOINT: ${AWS_ENDPOINT:-}
+  AWS_USE_PATH_STYLE_ENDPOINT: 'true'
+
+services:
+  app:
+    build: .
+    environment:
+      <<: *laravel-environment
+      APP_DOMAIN: ${APP_DOMAIN}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_REDIRECT_URI: https://${APP_DOMAIN}/auth/github/callback
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: https://${APP_DOMAIN}/auth/google/callback
+      MAIL_MAILER: ${MAIL_MAILER:-array}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - private-artifacts:/app/storage/app/private
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ['CMD', 'php', '-r', 'exit(@file_get_contents("http://127.0.0.1:8080/up") === false ? 1 : 0);']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  collaboration:
+    build:
+      context: .
+      dockerfile: app-modules/projects/collaboration/Dockerfile
+    environment:
+      COLLABORATION_SECRET: ${COLLABORATION_SECRET}
+      COLLABORATION_SNAPSHOT_SECRET: ${COLLABORATION_SNAPSHOT_SECRET}
+      COLLABORATION_DESIGN_SECRET: ${COLLABORATION_DESIGN_SECRET}
+      COLLABORATION_LARAVEL_URL: http://app:8080
+      COLLABORATION_HOST: 0.0.0.0
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'node', '-e', 'require("node:net").connect(1234, "127.0.0.1", function () { this.end(); });']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    stop_grace_period: 45s
+    restart: unless-stopped
+
+  horizon:
+    build:
+      context: .
+      dockerfile: app-modules/projects/queue/Dockerfile
+    environment: *laravel-environment
+    depends_on:
+      app:
+        condition: service_healthy
+        restart: true
+      collaboration:
+        condition: service_healthy
+    volumes:
+      - private-artifacts:/app/storage/app/private
+    stop_grace_period: 145s
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: ghost_ai
+      POSTGRES_USER: ghost_ai
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'ghost_ai', '-d', 'ghost_ai']
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'always']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      timeout: 2s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  private-artifacts:
+  caddy-data:
+  caddy-config:
