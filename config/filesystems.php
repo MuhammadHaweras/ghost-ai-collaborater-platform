@@ -1,5 +1,17 @@
 <?php
 
+$s3Endpoint = env('AWS_ENDPOINT');
+$neonStorage = [
+    'key' => env('GHOST_AI_AWS_ACCESS_KEY_ID'),
+    'secret' => env('GHOST_AI_AWS_SECRET_ACCESS_KEY'),
+    'region' => env('GHOST_AI_AWS_REGION'),
+    'endpoint' => env('GHOST_AI_AWS_ENDPOINT_URL_S3'),
+];
+
+// An explicit S3 endpoint wins. Otherwise, use the Neon integration only as a complete set.
+$useNeonStorage = ($s3Endpoint === null || $s3Endpoint === '')
+    && count(array_filter($neonStorage, fn ($value) => is_string($value) && trim($value) !== '')) === count($neonStorage);
+
 return [
 
     /*
@@ -51,13 +63,13 @@ return [
 
         's3' => [
             'driver' => 's3',
-            'key' => env('AWS_ACCESS_KEY_ID'),
-            'secret' => env('AWS_SECRET_ACCESS_KEY'),
-            'region' => env('AWS_DEFAULT_REGION'),
+            'key' => $useNeonStorage ? $neonStorage['key'] : env('AWS_ACCESS_KEY_ID'),
+            'secret' => $useNeonStorage ? $neonStorage['secret'] : env('AWS_SECRET_ACCESS_KEY'),
+            'region' => $useNeonStorage ? $neonStorage['region'] : env('AWS_DEFAULT_REGION'),
             'bucket' => env('AWS_BUCKET'),
-            'url' => env('AWS_URL'),
-            'endpoint' => env('AWS_ENDPOINT'),
-            'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'url' => $useNeonStorage ? null : env('AWS_URL'),
+            'endpoint' => $useNeonStorage ? $neonStorage['endpoint'] : $s3Endpoint,
+            'use_path_style_endpoint' => $useNeonStorage ? true : env('AWS_USE_PATH_STYLE_ENDPOINT', false),
             'throw' => true,
             'report' => false,
             'http' => ['connect_timeout' => 3, 'timeout' => 8],
