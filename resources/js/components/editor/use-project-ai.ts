@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { projectRequest } from '@/lib/project-request';
+import { createRunRefresh } from './run-refresh';
 
 export type ProjectAiSignal = 'design-run-changed' | 'chat-messages-changed' | 'spec-run-changed' | 'specs-changed' | 'room-synced';
 type RunStatus = 'queued' | 'running' | 'completed' | 'failed';
@@ -37,7 +38,7 @@ interface ChatPage {
 interface WorkspaceRequests {
     abort: AbortController;
     runRequest: number;
-    refreshRun: () => Promise<void>;
+    refreshRun: ReturnType<typeof createRunRefresh>;
     refreshChat: () => Promise<void>;
 }
 
@@ -127,16 +128,18 @@ export function useProjectAi({ designRunsUrl, currentDesignRunUrl, chatMessagesU
     const [loadingOlder, setLoadingOlder] = useState(false);
     const requests = useRef<WorkspaceRequests | null>(null);
     const active = run?.status === 'queued' || run?.status === 'running';
+    const completedRunId = run?.status === 'completed' ? run.id : null;
 
     useEffect(() => {
         const abort = new AbortController();
+        const refreshRun = createRunRefresh(abort.signal, readCurrentRun);
         const state: WorkspaceRequests = { abort, runRequest: 0, refreshRun, refreshChat };
         requests.current = state;
         let latest: string | null = null;
         let chatInFlight = false;
         let refreshChatAgain = false;
 
-        async function refreshRun() {
+        async function readCurrentRun() {
             const request = ++state.runRequest;
             try {
                 const response = await projectRequest(currentDesignRunUrl, { signal: abort.signal });
@@ -186,20 +189,22 @@ export function useProjectAi({ designRunsUrl, currentDesignRunUrl, chatMessagesU
 
     useEffect(() => {
         if (isPanelOpen) void requests.current?.refreshChat();
-    }, [isPanelOpen]);
+    }, [isPanelOpen, completedRunId]);
 
     useEffect(() => {
         function refresh() {
             void requests.current?.refreshRun();
             if (isPanelOpen) void requests.current?.refreshChat();
         }
-        const timer = window.setInterval(refresh, active ? 4000 : 15000);
         window.addEventListener('focus', refresh);
-        return () => {
-            window.clearInterval(timer);
-            window.removeEventListener('focus', refresh);
-        };
-    }, [active, isPanelOpen]);
+        return () => window.removeEventListener('focus', refresh);
+    }, [isPanelOpen]);
+
+    useEffect(() => {
+        if (!active) return;
+        const timer = window.setInterval(() => void requests.current?.refreshRun('poll'), 4000);
+        return () => window.clearInterval(timer);
+    }, [active]);
 
     const receiveRoomSignal = useCallback((signal: ProjectAiSignal) => {
         if (signal === 'room-synced' || signal === 'design-run-changed') void requests.current?.refreshRun();

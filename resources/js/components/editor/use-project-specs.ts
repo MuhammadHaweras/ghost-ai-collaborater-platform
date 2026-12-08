@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { projectRequest } from '@/lib/project-request';
+import { createRunRefresh } from './run-refresh';
 import type { ProjectAiSignal } from './use-project-ai';
 
 export interface ProjectSpecUrls {
@@ -42,7 +43,7 @@ interface SpecPage {
 
 interface SpecRequests {
     signal: AbortSignal;
-    refreshRun: () => Promise<void>;
+    refreshRun: ReturnType<typeof createRunRefresh>;
     acceptRun: (run: SpecRun) => void;
     readList: (mode: 'open' | 'refresh' | 'earlier') => Promise<void>;
 }
@@ -149,20 +150,12 @@ export function useProjectSpecs({ specRunsUrl, currentSpecRunUrl, specsUrl }: Pr
         const controller = new AbortController();
         const { signal } = controller;
         let runVersion = 0;
-        let readingRun = false;
-        let refreshRunAgain = false;
         let latestListRequest = 0;
         let currentList: SpecPage | null = null;
         let listWasOpened = false;
         let publishedSpecId: string | null = null;
 
-        async function refreshRun() {
-            if (readingRun) {
-                refreshRunAgain = true;
-                return;
-            }
-
-            readingRun = true;
+        const refreshRun = createRunRefresh(signal, async () => {
             const version = runVersion;
             try {
                 const response = await projectRequest(currentSpecRunUrl, { signal });
@@ -179,14 +172,8 @@ export function useProjectSpecs({ specRunsUrl, currentSpecRunUrl, specsUrl }: Pr
                 }
             } catch {
                 if (!signal.aborted && version === runVersion) setRunError(true);
-            } finally {
-                readingRun = false;
-                if (refreshRunAgain && !signal.aborted) {
-                    refreshRunAgain = false;
-                    void refreshRun();
-                }
             }
-        }
+        });
 
         async function readList(mode: 'open' | 'refresh' | 'earlier') {
             if (mode === 'open') listWasOpened = true;
@@ -231,13 +218,15 @@ export function useProjectSpecs({ specRunsUrl, currentSpecRunUrl, specsUrl }: Pr
     }, [refreshRun]);
 
     useEffect(() => {
-        const timer = window.setInterval(refreshRun, active ? 4000 : 15000);
         window.addEventListener('focus', refreshRun);
-        return () => {
-            window.clearInterval(timer);
-            window.removeEventListener('focus', refreshRun);
-        };
-    }, [active, refreshRun]);
+        return () => window.removeEventListener('focus', refreshRun);
+    }, [refreshRun]);
+
+    useEffect(() => {
+        if (!active) return;
+        const timer = window.setInterval(() => void requests.current?.refreshRun('poll'), 4000);
+        return () => window.clearInterval(timer);
+    }, [active]);
 
     async function submit() {
         const state = requests.current;
